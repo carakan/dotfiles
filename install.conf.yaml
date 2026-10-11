@@ -28,6 +28,15 @@
     ~/.gitignore_global: gitignore_global
     ~/.ignore: ignore
     ~/.irbrc: irbrc
+    ~/.local/bin/tmux-fzf-menu:
+        create: true
+        path: services/tmux-fzf-menu
+    ~/.local/bin/tmux-fzf-mru-record:
+        create: true
+        path: services/tmux-fzf-mru-record
+    ~/.local/bin/tmux-fzf-pane:
+        create: true
+        path: services/tmux-fzf-pane
     ~/.prettierrc: prettierrc
     ~/.profile: profile
     ~/.p10k.zsh: pk10.zsh
