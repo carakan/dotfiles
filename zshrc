@@ -249,3 +249,8 @@ export PATH=/opt/rocm/bin:$PATH
 export ROCM_HOME=/opt/rocm
 export LD_LIBRARY_PATH=/opt/rocm/lib
 
+# ComfyUI session log (runme.sh writes a fresh comfy_<timestamp>.log per launch).
+# No $(...) so it works in every shell; -F keeps following across restarts.
+alias taillog='ls -t ~/Desktop/ComfyUI/logs/comfy_*.log | head -1 | xargs tail -F'
+alias taillogg='ls -t ~/Desktop/ComfyUI/logs/comfy_*.log | head -1 | xargs tail -F | grep -aE "Prompt executed|it/s|[Ee]rror"'
+
