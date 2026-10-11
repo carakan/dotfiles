@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORKFLOW_DIR = os.path.join(HERE, "quick-workflows")
 # phone-side frame caps; Pro's latent upscaler + RIFE pass is verified at 39 only
 MAX_FRAMES = {"h3-pro": 39}
-DEFAULT_WORKFLOW = "h3-pro"
+DEFAULT_WORKFLOW = "h3-quick"
 # CreateVideo writes 24 fps, so the phone thinks in seconds and the graph in frames
 FPS = 24
 
@@ -70,7 +70,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
  class="mt-6 space-y-4 rounded-2xl border border-neutral-800 bg-neutral-900 p-5 shadow-xl">
 <select id=w name=workflow
  class="w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2.5 text-base focus:border-emerald-500 focus:outline-none"></select>
-<label for=file class="block text-sm font-medium text-neutral-300">Reference image</label>
+<label for=file class="block text-sm font-medium text-neutral-300"><span id=filelabel>Reference image</span></label>
 <input id=file type=file name=image accept="image/*" required
  class="w-full rounded-lg border border-neutral-700 bg-neutral-800 p-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-emerald-500 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-neutral-950">
 <div id=second class=hidden>
@@ -91,11 +91,13 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <button type=submit
  class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-base font-semibold text-neutral-950 transition hover:bg-emerald-400 active:scale-[0.99]">Send</button></form>
 <div id=log class="mt-4 whitespace-pre-wrap text-sm text-neutral-400"></div>
-<video id=v controls class="mt-4 hidden w-full rounded-xl border border-neutral-800"></video>
+<div id=out class="mt-4 space-y-4"></div>
 </main>
 <script>
 const log=document.getElementById('log'), w=document.getElementById('w');
 const sec=document.getElementById('sec'), secread=document.getElementById('secread');
+const out=document.getElementById('out'), file=document.getElementById('file');
+const filelabel=document.getElementById('filelabel');
 const defaults={}, slots={}, steps={};
 const shown=()=>{const s=steps[w.value].find(x=>x.seconds===+sec.value);
   secread.textContent=s?s.actual_seconds+' s · '+s.frames+' frames':'?';};
@@ -108,23 +110,46 @@ async function load(){
     defaults[item.id]=item.prompt;slots[item.id]=item.image_slots||1;steps[item.id]=item.steps;
     if(item.default){w.value=item.id;}else if(!fallback){fallback=true;}}
   w.onchange=()=>{document.getElementById('p').value=defaults[w.value]||'';
-    document.getElementById('second').classList.toggle('hidden',slots[w.value]<2);
+    const multi=slots[w.value]<2;
+    document.getElementById('second').classList.toggle('hidden',!multi);
+    file.multiple=multi;
+    filelabel.textContent=multi?'Reference image(s) — one render each':'Reference image (slot 1)';
     const last=steps[w.value][steps[w.value].length-1];
     sec.max=last.seconds;
     if(!steps[w.value].some(s=>s.seconds===+sec.value)||+sec.value>last.seconds){
       sec.value=steps[w.value][1].seconds;}
-    shown();log.textContent='';document.getElementById('v').removeAttribute('src');};
+    shown();log.textContent='';out.innerHTML='';};
   w.onchange();
 }
-f.onsubmit=async e=>{e.preventDefault();log.textContent='uploading…';
- const r=await fetch('/send',{method:'POST',body:new FormData(f)});
+f.onsubmit=async e=>{e.preventDefault();
+ const body=new FormData();
+ body.append('workflow',w.value);
+ body.append('prompt',document.getElementById('p').value);
+ body.append('seconds',sec.value);
+ for(const img of file.files) body.append('image',img);
+ if(!file.multiple&&document.getElementById('file2').files.length){
+   for(const img of document.getElementById('file2').files) body.append('image2',img);}
+ const audio=document.getElementById('a').files[0];
+ if(audio) body.append('audio',audio);
+ const n=file.multiple?file.files.length:1;
+ log.textContent='uploading'+(n>1?' '+n+' images':'')+'…';out.innerHTML='';
+ const r=await fetch('/send',{method:'POST',body});
  const d=await r.json(); if(d.error){log.textContent='ERROR: '+d.error;return;}
- log.textContent='queued, rendering…';
- const poll=setInterval(async()=>{const s=await (await fetch('/job/'+d.prompt_id)).json();
-  if(s.status==='running')log.textContent='rendering…';
-  else if(s.status==='done'){clearInterval(poll);log.textContent='done';
-   v.classList.remove('hidden');v.src='/video/'+s.subfolder+'/'+s.filename;v.load();}
-  else if(s.status==='error'){clearInterval(poll);log.textContent='ERROR: '+s.error;}},3000);
+ const ids=d.prompt_ids;
+ log.textContent='queued '+(ids.length>1?ids.length+' renders':'render')+'…';
+ const cards=ids.map(id=>{const c=document.createElement('div');
+   c.className='text-sm text-neutral-400';c.textContent='queued';out.append(c);return c;});
+ const poll=setInterval(async()=>{let live=0;
+  for(const [i,id] of ids.entries()){
+   const s=await (await fetch('/job/'+id)).json();
+   if(s.status==='running'){live++;cards[i].textContent='rendering…';}
+   else if(s.status==='done'){cards[i].textContent='done';
+    const v=document.createElement('video');v.controls=true;
+    v.className='mt-2 w-full rounded-xl border border-neutral-800';
+    v.src='/video/'+s.subfolder+'/'+s.filename;cards[i].append(v);}
+   else cards[i].textContent='ERROR: '+s.error;}
+  if(!live){clearInterval(poll);
+   log.textContent=ids.length>1?ids.length+' renders done':'done';}},3000);
 };
 load();
 </script></body></html>"""
@@ -216,6 +241,18 @@ async def upload(session, field) -> str | None:
     return result.get("name")
 
 
+async def queue(session, workflow: dict, images: list, audio: str | None, prompt: str,
+                length: int) -> str:
+    async with session.post(f"{COMFY}/prompt",
+                           json={"prompt": build_graph(workflow, images, audio, prompt, length),
+                                 "client_id": "comfy-sender"}) as r:
+        submitted = await r.json()
+    if "prompt_id" not in submitted:
+        errors = submitted.get("node_errors", submitted)
+        raise web.HTTPBadRequest(text=json.dumps(errors)[:400])
+    return submitted["prompt_id"]
+
+
 async def send(request: web.Request) -> web.Response:
     form = await request.post()
     workflow = load_workflows().get(form.get("workflow", ""))
@@ -243,21 +280,22 @@ async def send(request: web.Request) -> web.Response:
         length = workflow["length"]
     async with aiohttp.ClientSession() as session:
         images = []
-        for name in ("image", "image2"):
-            uploaded = await upload(session, form.get(name))
+        for field in (*form.getall("image", []), *form.getall("image2", [])):
+            uploaded = await upload(session, field)
             if uploaded:
                 images.append(uploaded)
         if not images:
             return web.json_response({"error": "no reference image attached"}, status=400)
         audio = await upload(session, form.get("audio"))
-        async with session.post(f"{COMFY}/prompt",
-                               json={"prompt": build_graph(workflow, images, audio, prompt, length),
-                                     "client_id": "comfy-sender"}) as r:
-            submitted = await r.json()
-    if "prompt_id" not in submitted:
-        errors = submitted.get("node_errors", submitted)
-        return web.json_response({"error": json.dumps(errors)[:400]}, status=502)
-    return web.json_response({"prompt_id": submitted["prompt_id"]})
+        # more uploads than reference slots: one render per image, in queue order
+        batches = ([images] if len(images) <= len(workflow["image_nodes"])
+                   else [[name] for name in images])
+        try:
+            prompt_ids = [await queue(session, workflow, batch, audio, prompt, length)
+                          for batch in batches]
+        except web.HTTPBadRequest as bad:
+            return web.json_response({"error": bad.text}, status=400)
+    return web.json_response({"prompt_ids": prompt_ids})
 
 
 async def job(request: web.Request) -> web.Response:
