@@ -1,0 +1,12 @@
+[Unit]
+Description=Phone submit page for the allowlisted H3 GGUF workflows
+
+[Service]
+Type=simple
+WorkingDirectory=/home/carakan/dotfiles/services
+ExecStart=/home/carakan/Desktop/ComfyUI/venv/bin/python /home/carakan/dotfiles/services/h3-quick-sender.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Basic-auth proxy in front of ComfyUI for the public Funnel port
+
+[Service]
+Type=simple
+WorkingDirectory=/home/carakan/dotfiles/services
+ExecStart=/home/carakan/Desktop/ComfyUI/venv/bin/python /home/carakan/dotfiles/services/comfy-auth-proxy.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

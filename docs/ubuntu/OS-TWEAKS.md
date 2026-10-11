@@ -135,6 +135,10 @@ gpu-undervolt status                          # edge/hotspot/mem °C, power, off
 journalctl -k | grep -iE 'throttl|thermal'    # throttle events (amdgpu logs when hot)
 ```
 
+**Related services** (documented in `comfyui-rocm-operations.md`):
+`gpu-fan.service` — junction-driven fan curve, self-healing against amdgpu's
+`pwm1_enable` resets; `thermal-guard.service` — render-time 255 W power clamp.
+
 Sustained load to reproduce the old halts: run ComfyUI, or a torch matmul loop
 (`python3 -c "import torch; a,b=torch.randn(8192,8192,device='cuda'),torch.randn(8192,8192,device='cuda'); [a@b for _ in range(20000)]; torch.cuda.synchronize()"`).
 

@@ -4,6 +4,10 @@ Source of truth for setting up any PyTorch project on this machine's AMD GPU.
 Written after the full working setup of ComfyUI (2026-09-12); every command below
 was executed and verified on the real hardware.
 
+> Runtime operation, failure modes (incl. the session-killing
+> `hipErrorLaunchFailure`), thermal services, performance envelope, and the
+> Ubuntu 26.04 upgrade plan: see `comfyui-rocm-operations.md`.
+
 **Machine:** i9-10900, AMD Radeon RX 6800 XT (gfx1030, RDNA2, 16 GB), 64 GB RAM
 **Stack:** Ubuntu 24.04, kernel 7.0.0-38-generic, ROCm 10.1.0-3 (amdrocm-*
 packages), Python 3.13

@@ -1,0 +1,17 @@
+[Unit]
+Description=SmartGallery DAM for ComfyUI outputs
+After=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/carakan/Desktop/SmartGallery
+Environment=BASE_OUTPUT_PATH=/home/carakan/Desktop/ComfyUI/output
+Environment=BASE_INPUT_PATH=/home/carakan/Desktop/ComfyUI/input
+Environment=FFPROBE_MANUAL_PATH=/usr/bin/ffprobe
+Environment=SERVER_PORT=8189
+ExecStart=/home/carakan/Desktop/ComfyUI/venv/bin/python /home/carakan/Desktop/SmartGallery/smartgallery.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

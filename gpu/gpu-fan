@@ -30,13 +30,19 @@ apply)
   echo 1 > "$HWM/pwm1_enable"   # manual PWM
   cur=$(<"$HWM/pwm1")
   while true; do
+    # amdgpu re-init (driver reset, session teardown) flips pwm1_enable back to
+    # auto; re-assert every cycle or our pwm writes are silently ignored
+    echo 1 > "$HWM/pwm1_enable" 2>/dev/null || { sleep 5; continue; }
     j=$(( $(<"$HWM/temp2_input") / 1000 ))
     e=$(( $(<"$HWM/temp1_input") / 1000 ))
     t=$(target_pct "$j")
     (( e >= 95 )) && t=100       # edge safeguard: full fans at 95C (crit 100C)
     tgt=$(( t * 255 / 100 ))
     d=$(( tgt - cur )); (( d > 3 )) && d=3; (( d < -3 )) && d=-3  # smooth ramp
-    (( cur != tgt )) && { cur=$(( cur + d )); echo "$cur" > "$HWM/pwm1"; }
+    if (( cur != tgt )); then
+      cur=$(( cur + d ))
+      echo "$cur" > "$HWM/pwm1" 2>/dev/null || true
+    fi
     sleep 2
   done
   ;;
