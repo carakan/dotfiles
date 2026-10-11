@@ -250,7 +250,7 @@ export ROCM_HOME=/opt/rocm
 export LD_LIBRARY_PATH=/opt/rocm/lib
 
 # ComfyUI session log (runme.sh writes a fresh comfy_<timestamp>.log per launch).
-# No $(...) so it works in every shell; -F keeps following across restarts.
-alias taillog='ls -t ~/Desktop/ComfyUI/logs/comfy_*.log | head -1 | xargs tail -F'
-alias taillogg='ls -t ~/Desktop/ComfyUI/logs/comfy_*.log | head -1 | xargs tail -F | grep -aE "Prompt executed|it/s|[Ee]rror"'
+# zsh glob qualifier (.om[1]) picks the newest by mtime: no ls, no pipes, no $(...).
+alias taillog='tail -F ~/Desktop/ComfyUI/logs/comfy_*.log(.om[1])'
+alias taillogg='tail -F ~/Desktop/ComfyUI/logs/comfy_*.log(.om[1]) | grep --line-buffered -aE "Prompt executed|it/s|[Ee]rror"'
 
