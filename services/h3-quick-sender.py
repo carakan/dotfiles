@@ -29,6 +29,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORKFLOW_DIR = os.path.join(HERE, "quick-workflows")
 # phone-side frame caps; Pro's latent upscaler + RIFE pass is verified at 39 only
 MAX_FRAMES = {"h3-pro": 39}
+DEFAULT_WORKFLOW = "h3-pro"
+# CreateVideo writes 24 fps, so the phone thinks in seconds and the graph in frames
+FPS = 24
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -52,9 +55,11 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <label for=a class="mt-4 block text-sm font-medium text-neutral-300">Music / audio <span class="text-neutral-500">(optional — mp3, drives the motion)</span></label>
 <input id=a type=file name=audio accept="audio/mpeg,audio/mp3,audio/*"
  class="w-full rounded-lg border border-neutral-700 bg-neutral-800 p-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-emerald-500 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-neutral-950">
-<label for=len class="mt-4 block text-sm font-medium text-neutral-300">Frames <span id=lenhint class="text-neutral-500"></span></label>
-<input id=len type=number name=length min=9 step=1
- class="w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2.5 text-base focus:border-emerald-500 focus:outline-none">
+<label for=sec class="mt-4 block text-sm font-medium text-neutral-300">Length <span id=sechint class="text-neutral-500"></span></label>
+<div class="flex items-center gap-3">
+<input id=sec type=range name=seconds min=0.5 max=5 step=0.5 value=1.5
+ class="h-2 w-full flex-1 cursor-pointer appearance-none rounded-full bg-neutral-700 accent-emerald-500">
+<span id=secread class="w-24 shrink-0 text-right text-sm tabular-nums text-neutral-300"></span></div>
 <label for=p class="mt-4 block text-sm font-medium text-neutral-300">Prompt</label>
 <textarea name=prompt id=p rows=6
  class="w-full rounded-lg border border-neutral-700 bg-neutral-800 p-3 text-base focus:border-emerald-500 focus:outline-none"></textarea>
@@ -65,19 +70,25 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 </main>
 <script>
 const log=document.getElementById('log'), w=document.getElementById('w');
-const defaults={}, slots={}, frames={}, caps={};
+const sec=document.getElementById('sec'), secread=document.getElementById('secread');
+const defaults={}, slots={}, seconds={}, caps={};
+const shown=()=>{secread.textContent=sec.value+' s · '+Math.round(sec.value*24)+' frames';};
+sec.addEventListener('input',shown);
 async function load(){
   const list=await (await fetch('/workflows')).json();
+  let fallback=false;
   for(const item of list){const o=document.createElement('option');
     o.value=item.id;o.textContent=item.label;w.append(o);
     defaults[item.id]=item.prompt;slots[item.id]=item.image_slots||1;
-    frames[item.id]=item.length||39;caps[item.id]=item.max_length||0;}
+    caps[item.id]=item.max_length||0;seconds[item.id]=item.seconds;
+    if(item.default){w.value=item.id;}else if(!fallback){fallback=true;}}
   w.onchange=()=>{document.getElementById('p').value=defaults[w.value]||'';
     document.getElementById('second').classList.toggle('hidden',slots[w.value]<2);
-    const len=document.getElementById('len'), cap=caps[w.value];
-    len.value=Math.min(frames[w.value],cap||frames[w.value]);
-    len.max=cap||121;document.getElementById('lenhint').textContent=cap?'(max '+cap+')':'';
-    log.textContent='';document.getElementById('v').removeAttribute('src');};
+    const cap=caps[w.value];
+    sec.max=cap?Math.floor(cap/24/0.5)*0.5:5;
+    sec.value=Math.min(seconds[w.value]||1.5,sec.max);
+    document.getElementById('sechint').textContent=cap?'(up to '+sec.max+' s)':'';
+    shown();log.textContent='';document.getElementById('v').removeAttribute('src');};
   w.onchange();
 }
 f.onsubmit=async e=>{e.preventDefault();log.textContent='uploading…';
@@ -109,6 +120,7 @@ def load_workflows() -> dict:
         payload["prompt"] = graph[prompt_node]["inputs"][payload["prompt_input"]]
         payload["length"] = graph[prompt_node]["inputs"].get("length")
         payload["max_length"] = MAX_FRAMES.get(workflow_id)
+        payload["default"] = workflow_id == DEFAULT_WORKFLOW
         workflows[workflow_id] = payload
     return workflows
 
@@ -163,8 +175,9 @@ async def styles(request: web.Request) -> web.StreamResponse:
 async def workflows(request: web.Request) -> web.Response:
     return web.json_response([
         {"id": w["id"], "label": w["label"], "prompt": w["prompt"],
-         "image_slots": len(w["image_nodes"]), "length": w["length"],
-         "max_length": w["max_length"]}
+         "image_slots": len(w["image_nodes"]),
+         "seconds": round(w["length"] / FPS * 2) / 2, "max_length": w["max_length"],
+         "default": w["default"]}
         for w in load_workflows().values()])
 
 
@@ -187,10 +200,11 @@ async def send(request: web.Request) -> web.Response:
     prompt = (form.get("prompt") or "").strip()
     if not prompt:
         return web.json_response({"error": "empty prompt"}, status=400)
+    seconds = form.get("seconds")
     try:
-        length = int(form.get("length") or workflow["length"])
+        length = int(round(float(seconds) * FPS)) if seconds else workflow["length"]
     except ValueError:
-        return web.json_response({"error": "frames must be a number"}, status=400)
+        return web.json_response({"error": "length must be a number of seconds"}, status=400)
     if length < 9:
         return web.json_response({"error": "frames must be at least 9"}, status=400)
     if workflow["max_length"] and length > workflow["max_length"]:
