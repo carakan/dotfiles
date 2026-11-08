@@ -1,0 +1,15 @@
+[Unit]
+Description=Basic-auth proxy in front of the H3 character-swap form
+After=network.target
+
+[Service]
+Type=simple
+Environment=UPSTREAM=http://127.0.0.1:8190
+Environment=PORT=8192
+Environment=STRIP_PREFIX=/swap
+ExecStart=%h/Desktop/ComfyUI/venv/bin/python %h/Desktop/training/StableDifussion/linux-rocm/scripts/comfy-auth-proxy.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

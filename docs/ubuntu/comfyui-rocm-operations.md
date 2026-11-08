@@ -76,13 +76,16 @@ skipped`, `comfyregistry` connect warnings with `--disable-api-nodes`.
 
 ---
 
-## Thermal stack (all three required; scripts in `~/dotfiles/gpu/`)
+## Thermal stack (scripts in `~/dotfiles/gpu/`)
 
 | unit | job | install |
 |---|---|---|
-| `gpu-undervolt.service` | boot-time v/f curve fix (stock curve hits thermal limit at 2.5 GHz) | see `OS-TWEAKS.md` |
+| `gpu-undervolt.service` | boot-time v/f curve fix (stock curve hits thermal limit at 2.5 GHz); also writes the 255 W cap | see `OS-TWEAKS.md` |
 | `gpu-fan.service` | junction-driven fan curve; **self-healing**: re-asserts `pwm1_enable=1` every 2 s cycle — amdgpu driver resets flip the control back to auto and silently ignore pwm writes (symptom: `amdgpu: manual fan speed control should be enabled first` in journald + stock fan behavior) | `sudo install -m755 ~/dotfiles/gpu/gpu-fan /usr/local/sbin/ && sudo install -m644 ~/dotfiles/gpu/gpu-fan.service /etc/systemd/system/ && sudo systemctl enable --now gpu-fan` |
-| `thermal-guard.service` | watches junction temp during renders, clamps GPU power to 255 W on trip | same install pattern |
+
+There is no `thermal-guard.service`: `~/dotfiles/gpu/thermal-guard` is a
+standalone script that only logs temperatures, it has no unit and never runs.
+The render-time 255 W clamp is the `power1_cap` write in `gpu-undervolt`.
 
 Check state: `gpu-fan status` must show `mode=manual`. If `mode=auto` with the
 service active, the installed copy predates the pwm1_enable fix — reinstall.

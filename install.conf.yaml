@@ -37,6 +37,24 @@
     ~/.local/bin/tmux-fzf-pane:
         create: true
         path: services/tmux-fzf-pane
+    ~/.config/systemd/user/ssh-agent.service:
+        create: true
+        path: systemd/ssh-agent.service
+    ~/.config/systemd/user/comfyui.service:
+        create: true
+        path: systemd/comfyui.service
+    ~/.config/systemd/user/h3-swap-form.service:
+        create: true
+        path: systemd/h3-swap-form.service
+    ~/.config/systemd/user/h3-swap-form-noaudio.service:
+        create: true
+        path: systemd/h3-swap-form-noaudio.service
+    ~/.config/systemd/user/h3-swap-form-proxy.service:
+        create: true
+        path: systemd/h3-swap-form-proxy.service
+    ~/.config/systemd/user/h3-swap-form-noaudio-proxy.service:
+        create: true
+        path: systemd/h3-swap-form-noaudio-proxy.service
     ~/.prettierrc: prettierrc
     ~/.profile: profile
     ~/.p10k.zsh: pk10.zsh
@@ -49,8 +67,8 @@
     ~/.zshrc: zshrc
 
 - shell:
-  - chmod 755 ~/.dotfiles/tmuxterm
-  - ~/.dotfiles/tmuxterm
-  - ln -s ~/.vim ~/.config/nvim
-  - ln -s ~/.vimrc ~/.config/nvim/init.vim
-  - sudo ln -s ~/.dotfiles/limit.maxfiles /Library/LaunchDaemons/limit.maxfiles.plist
+  # The dotfiles live in ~/dotfiles (no leading dot); ~/.vim and ~/.vimrc do
+  # not exist on this box (nvim is configured in ~/.config/nvim), and the
+  # LaunchDaemons link was macOS-only.
+  - chmod 755 ~/dotfiles/tmuxterm
+  - ~/dotfiles/tmuxterm

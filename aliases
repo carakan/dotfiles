@@ -51,7 +51,7 @@ alias gitls='git log --pretty=format:"%C(green)%h\ %C(yellow)[%ad]%Cred%d\ %Cres
 alias gitll='git log --pretty=format:"%C(yellow)%h%Cred%d\ %Creset%s%Cblue\ [%cn]" --decorate --numstat'
 
 # usb
-alias usbtree='ioreg -p IOUSB -l -w 0'
+# (was `usbtree='ioreg -p IOUSB -l -w 0'` — ioreg is macOS-only)
 
 # fuzzy commands with fzf
 alias fta='tmux attach -t $(tl | fzf | tr ":" "\n" | head -n1)'
@@ -86,12 +86,13 @@ alias legacyvim='command vim'
 
 alias brewup='brew upgrade --cleanup'
 
-alias d='cd ~/develepment'
-alias fd='cd ~/develepment/$(ls ~/develepment/ --color=never | fzf)'
-alias f='cd ~/develepment/forks'
-alias dt='cd ~/.dotfiles'
-alias dot='cd ~/.dotfiles'
-alias ss='imgur-screenshot.sh'
+alias d='cd ~/Desktop'
+# Named cdf, not fd: an alias named fd shadowed the real fd(1) tool, so the
+# fo alias below (which pipes fd into fzf) never saw the binary.
+alias cdf='cd ~/Desktop/$(ls ~/Desktop/ --color=never | fzf)'
+alias f='cd ~/Desktop/ComfyUI'
+alias dt='cd ~/dotfiles'
+alias dot='cd ~/dotfiles'
 
 # quick config
 alias vimconfig='vim -o ~/.vimrc ~/.vimrc.bundles'

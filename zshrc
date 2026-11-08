@@ -17,7 +17,10 @@ export ZSH_THEME="powerlevel10k/powerlevel10k"
 
 export ZSH_TMUX_DEFAULT_SESSION_NAME=main
 export ZSH_TMUX_AUTOCONNECT=true
-export ZSH_TMUX_AUTOSTART=true
+# Autostart off: with it on, the plugin drops the outer shell into tmux and
+# quits it, so everything below this point (PATH, ROCm vars, the taillog
+# aliases) only ever ran inside tmux panes. Start tmux explicitly instead.
+export ZSH_TMUX_AUTOSTART=false
 
 # export TERM=xterm-256color-italic
 export TERM="tmux-256color"
@@ -64,8 +67,11 @@ export TERM="tmux-256color"
 # Custom plugins may be added to ~/.oh-my-zsh/custom/plugins/
 # Example format: plugins=(rails git textmate ruby lighthouse)
 # Add wisely, as too many plugins slow down shell startup.
-plugins=( zsh-interactive-cd bgnotify dnf history github gem mix rails vscode alias-tips sudo 
-          node npm git brew tmux asdf zsh-autosuggestions macos zsh-completions )
+# Plugins for tools that are not installed on this box (dnf, github, gem,
+# mix, rails, macos, asdf) were removed: the `github` plugin printed a
+# deprecation banner on every shell start and the rest were inert.
+plugins=( zsh-interactive-cd bgnotify history vscode alias-tips sudo
+          node npm git brew tmux zsh-autosuggestions zsh-completions )
 
 # User configuration
 
@@ -112,10 +118,18 @@ KEYTIMEOUT=1
 # Erlang elixir
 export ERL_AFLAGS="-kernel shell_history enabled -kernel shell_history_file_bytes 1024000"
 
-# this add every time the keys only for SIERRA MacOS
-{ eval `ssh-agent`; ssh-add -A; } &>/dev/null
+# The agent is the systemd user service (see SSH_AUTH_SOCK below): one agent,
+# one socket, keys added once with `ssh-add`. The old per-shell
+# `eval ssh-agent; ssh-add -A` spawned a throwaway agent for every interactive
+# shell and then had its socket overridden, so the key ended up in an orphan
+# agent that nothing used.
 
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+# fzf's own shell integration (the file above was never created on this box,
+# so Ctrl-R/Ctrl-T had no bindings at all):
+if [ -r /home/linuxbrew/.linuxbrew/opt/fzf/shell/key-bindings.zsh ]; then
+  source /home/linuxbrew/.linuxbrew/opt/fzf/shell/key-bindings.zsh
+fi
 export FZF_DEFAULT_OPTS='--no-bold --prompt=" "'
 # The palette lives here and nowhere else: fzf reads FZF_COLORS itself, so the
 # shell's own fzf (Ctrl-R, Ctrl-T, Alt-C) and the tmux-fzf popups get it from
@@ -249,8 +263,10 @@ export PATH=/opt/rocm/bin:$PATH
 export ROCM_HOME=/opt/rocm
 export LD_LIBRARY_PATH=/opt/rocm/lib
 
-# ComfyUI session log (runme.sh writes a fresh comfy_<timestamp>.log per launch).
-# zsh glob qualifier (.om[1]) picks the newest by mtime: no ls, no pipes, no $(...).
-alias taillog='tail -F ~/Desktop/ComfyUI/logs/comfy_*.log(.om[1])'
-alias taillogg='tail -F ~/Desktop/ComfyUI/logs/comfy_*.log(.om[1]) | grep --line-buffered -aE "Prompt executed|it/s|[Ee]rror"'
+# ComfyUI session log. runme.sh writes a fresh comfy_<timestamp>.log per launch
+# and points logs/comfy_latest.log at it; tail -F reopens that name, so the
+# alias follows the current session's log instead of the file that was newest
+# when the alias was expanded.
+alias taillog='tail -F ~/Desktop/ComfyUI/logs/comfy_latest.log'
+alias taillogg='tail -F ~/Desktop/ComfyUI/logs/comfy_latest.log | grep --line-buffered -aE "Prompt executed|it/s|[Ee]rror"'
 
