@@ -10,8 +10,8 @@
   dump = cat-file -p
   fco = !git branch | fzf +m | awk '{print $1}' | xargs git checkout
 [user]
-	email = cramos@majorkeytech.com
-	name = Carlos A. Ramos
+	email = carakan@gmail.com
+	name = Carlos Ramos
 
 [core]
 	editor = /home/linuxbrew/.linuxbrew/bin/nvim
