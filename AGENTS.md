@@ -124,11 +124,11 @@ looks arbitrary, the changelog has the incident behind it.
 ## 4. yabai / skhd
 
 - **Manual install, checksummed**, at `/usr/local/bin/yabai`; brew must not
-  own it. Installed: **v7.3.6**, sha256
-  `385e0abafd4552d991e96f83c512a64d18dbc4022787993c223f8f5722044201`,
-  scripting-addition payload **2.1.39** (unchanged from 7.3.5 — the release
-  notes state no `--load-sa` re-sign is needed when coming from 7.3.5, but the
-  *running* daemon still needs the payload loaded again after a restart).
+  own it. Installed: **v7.3.7**, sha256
+  `b8f59d2c06b08ce46cfbcd88c4780830f0c333e415ba22c621bfdc0c06e9c321`,
+  scripting-addition payload **2.1.39** (unchanged since 7.3.4 — the release
+  notes state no `--load-sa` re-sign is needed when coming from 7.3.4+, but
+  the *running* daemon still needs the payload loaded again after a restart).
 - **Upgrade procedure** (root step included, order matters):
   1. download the release tarball + `.sha256`, verify it, and cross-check the
      inner binary against the digest GitHub reports for the bare `yabai` asset;
@@ -275,6 +275,26 @@ looks arbitrary, the changelog has the incident behind it.
   renderer without an error. Renderers template `--{{colorScheme}}` and gate
   `--side-by-side` on `{{if gt .width 140}}`. `[delta] hyperlinks = true`.
   `git.diffContextSize: 1` mirrors `[diff] context = 1`.
+- **lazygit-ai is read-only by construction** (`bin/lazygit-ai`,
+  `packages/lazygit/prompt`, `packages/lazygit/check-lazygit-ai.sh`): the
+  staged diff never goes to the model. The script writes `DIGEST` (recent
+  subjects, one row per file, the start of every patch, kept to one
+  300-line read) plus one `NNNN.patch` per file into a private temp
+  directory and starts `omp --mode rpc` there with
+  `--no-tools --tools read,grep,glob`. Never add `bash`, `edit` or `write`
+  to that list - a local model running from inside lazygit must not be able
+  to touch the index - and never pass diff text on argv or stdin again.
+  Keep the run on RPC, not `omp -p`: the script counts finished tool calls
+  and aborts the turn past five (`LAZYGIT_AI_MAX_READS`), because this
+  model does not stop on its own. Keep the omp overlay
+  (`compaction.thresholdTokens: 22000`, `keepRecentTokens: 4000`): with
+  omp's defaults a 32k window compacts at about 16k tokens, reclaims
+  nothing, and the agent loops. Keep diff lines cut at 500 characters and
+  the digest on one page - the model never asked for a second. The default
+  model is whatever llama-server serves at `LAZYGIT_AI_URL` (ToshLLM,
+  :8080); `LAZYGIT_AI_MODEL=provider/id` selects any model omp knows
+  instead. Run the check script after any edit to the script or the prompt;
+  it needs no model.
 
 ## 5b. Neovim / vim
 

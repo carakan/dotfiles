@@ -4,8 +4,8 @@
   com.asmvik.yabai.plist — starts the yabai daemon at login.
 
   yabai is Christian-SC26/yabai (a fork of asmvik/yabai); the binary is the
-  v7.3.6 release asset, sha256
-  385e0abafd4552d991e96f83c512a64d18dbc4022787993c223f8f5722044201.
+  v7.3.7 release asset, sha256
+  b8f59d2c06b08ce46cfbcd88c4780830f0c333e415ba22c621bfdc0c06e9c321.
   Nothing in Homebrew owns it (brew's yabai tap only has 7.1.25), so this
   agent is the only thing that makes the window manager come up — losing it
   means starting yabai by hand after every login.
@@ -14,8 +14,8 @@
   /usr/local/bin/yabai directly: macOS names the Login Items row after the
   launched executable, so the bundle is what makes it read "Yabai" instead of
   "yabai", with the icon and the signer's developer name. The bundle's
-  executable is a symlink to /usr/local/bin/yabai — the same path the
-  sudoers rule pins for the load-sa call.
+  executable is an unsigned wrapper script that execs /usr/local/bin/yabai —
+  the same path the sudoers rule pins for the load-sa call.
 
   Notes:
   * PATH is a short static list: LaunchAgents inherit a bare PATH and

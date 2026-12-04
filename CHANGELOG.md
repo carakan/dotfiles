@@ -12,6 +12,185 @@ was reached lives here.
 
 ---
 
+## 2026-11-29
+
+### yabai 7.3.6 → 7.3.7
+
+- **Why.** The fork's newest release fixes a layout gap: when an app hides a
+  window instead of closing it (`orderOut:` — Slack, Signal and other Electron
+  apps when you close the window without quitting), yabai kept the window in
+  the tiling tree, so the layout kept a hole. 7.3.7 untiles ordered-out
+  windows on the WindowServer visibility-off notification and re-tiles them
+  when they come back.
+- **Install (verified, no guesses).** The release tarball
+  `yabai-v7.3.7.tar.gz` matched the published `.sha256`
+  (`d86ef0e2…c599f`) *and* the digest GitHub's API reports for the same
+  asset; the extracted `archive/bin/yabai` matched the API digest of the
+  bare `yabai` asset (`b8f59d2c…e9c321`), which is also the digest the
+  sudoers rule has to pin. Old binary backed up to
+  `~/.local/state/yabai/yabai-v7.3.6.bak` (chain: 7.3.1, 7.3.3, 7.3.5,
+  7.3.6), new one installed with `install -m 755`.
+- **The root step.** `/etc/sudoers.d/yabai` pins the sha256 of
+  `/usr/local/bin/yabai`, so `yabairc`'s `sudo yabai --load-sa` fails after
+  the swap until the rule is re-pinned — and without the scripting addition
+  the window manager is deaf (no window events, no borders, no opacity, no
+  shadows, no mouse handling). The rule was re-pinned to the new digest
+  *before* the daemon was restarted; `sudo -n /usr/local/bin/yabai --load-sa`
+  then ran without a password, which is the proof that the pinned digest
+  matches the installed binary. (The password itself is the user's; the
+  update script pinned both digests during the swap and rewrote the rule to
+  the 7.3.7 digest alone afterwards.)
+- **Restart.** `launchctl kickstart -k gui/501/com.asmvik.yabai`.
+  `yabairc` ran again ("yabai configuration loaded.."), the rules were
+  re-added (21, no duplicates), the `border_*` signals were re-armed, and
+  the borders daemon came back with the same arguments
+  (`borders width=3.0 hidpi=off …`).
+- **State after the upgrade.** `yabai --version` → `yabai-v7.3.7`;
+  `yabai -m query --windows` → 35 windows, 8 spaces; the SA socket is still
+  held by the Dock (`lsof -U | grep yabai-sa`); `yabai.err.log` gained no
+  new lines (its last entries are from 28 Nov).
+- **Docs fixed while here.** `README.md` still said **v7.3.1** with a stale
+  digest, pointed at `config/yabai/` (the real path is `packages/yabai/`),
+  and gave upgrade steps that skip the sudoers re-pin — following them
+  would have killed the scripting addition. It now points at `AGENTS.md` §4.
+  `AGENTS.md` §4 (version, digest, payload note), the app bundle's
+  `Info.plist` (7.3.7) and the agent plist's comment were updated too.
+
+### delta 0.23.0 — already current, no change
+
+- 0.23.0 (28 Nov) is the newest release and the installed version. The
+  config parses without warnings (`delta --show-config`, empty stderr).
+  0.22.0's breaking change concerns the *TUI* config only
+  (`delta --tui --migrate-old-config`); this machine uses neither the TUI nor
+  a TUI config, so nothing to migrate. 0.23.0's other changes are TUI-side
+  (merge-conflict display, diffstat file headers) and the `file-style`
+  `diffstat` header is a look change, not a fix — left alone.
+
+### bat 0.27.0 — one config change
+
+- 0.27.0 is the newest release and the installed version, so the only work
+  was the config: **`--sanitize=auto`** (bat's default is `never`). In a
+  terminal it replaces terminal-active control bytes (escape, cursor moves,
+  beep) and bidi/zero-width characters with U+FFFD, so a file with hostile
+  content cannot spoof the terminal (Trojan-Source); piped output stays
+  byte-exact because `auto` only sanitizes an interactive terminal. Verified
+  with a pty (the ESC byte became U+FFFD) and with a pipe (unchanged); a
+  normal file is unaffected.
+
+---
+
+## 2026-11-27
+
+### lazygit-ai: snapshot + read-only local agent with a read budget
+
+- **Symptom.** `Ctrl+G` / `Ctrl+C` in lazygit failed on longer staged diffs.
+  `bin/lazygit-ai` posted `git diff --cached --diff-filter=M` as one
+  `chat/completions` user message; past the model's 32k-token context the
+  server refused and the command died. Added files were names only.
+- **New shape.** The diff is never sent. The script writes a private
+  snapshot (`mktemp -d`, 0700, removed on exit) and starts the local agent
+  (`omp`) in it with `--no-tools --tools read,grep,glob`:
+  - `DIGEST`, one read (≤ 300 lines): the last 10 commit subjects, one row
+    per staged file (status, +adds, −dels, patch lines, patch file, path)
+    and the start of every patch - changed lines only: 40 per file up to 5
+    files, 12 at 20 files, 4 at 44, none past about 140.
+  - `NNNN.patch`: one file's complete staged diff; lines over 500
+    characters are cut with `...[+N chars]`.
+  - `packages/lazygit/prompt` is the agent's system prompt.
+- **Few, bounded calls.** `omp -p` ends when the model decides, and this
+  one does not: traced runs show 31 tool calls with 30 on one file, and 11
+  calls on one patch with five on the same line range. The script now
+  drives `omp --mode rpc`: it counts `tool_execution_end` events and past
+  `LAZYGIT_AI_MAX_READS` (5) sends `abort_and_prompt` - stop reading,
+  answer now - at most twice, within `LAZYGIT_AI_TIMEOUT` (180 s). stdin
+  carries RPC commands only. The default budget is one read for `DIGEST`,
+  three patches as the prompt allows, one spare.
+- **What each step bought** (real model: ToshLLM 0.88.1 serving
+  Qwen3.8-27B-Uncensored-IQ2_M at 32k context on an RX 6800 XT; "big" is a
+  44-file, 61k-line, 5.3 MB staged diff with a 15k-character line):
+
+  | Design | 4 files | big |
+  |---|---|---|
+  | `MANIFEST` + `HISTORY` + `patches/`, `omp -p`, free exploration | 6 tool calls, 11–13 s | 1 of 3 finished (53 s, 9 calls); one made 31 calls, 30 on the minified line, and hit `--max-time 300`; one hit 4 auto-compactions and never answered (347 s) |
+  | history merged into `MANIFEST`, long lines cut, through the script | draft written | 2 of 2 dead at the 180 s deadline; a trace of the same layout finished in 33 s |
+  | `DIGEST` of two pages (551 lines) | draft in 37 s, opened with a preamble | dead at the 180 s deadline; trace: page 1 only, then 11 calls on one 528-line patch, answered at 136 s |
+  | `DIGEST` on one page (264 lines) + RPC read budget | **draft 16–17 s after `Ctrl+G`, inside lazygit** | budget 6: **134 s, draft written**; budget 1: **40 s, draft written** (`read DIGEST` → abort → answer, three requests to the server) |
+
+- **Reply cleanup.** About one real reply in eight opens with a sentence
+  about the changes despite "no preamble"; lazygit makes that sentence the
+  commit summary. The script drops everything before the first line in
+  conventional-commit form - a preamble never starts with one, not even
+  when it quotes a subject - and keeps a message with no such line whole.
+  Think blocks and a wrapping code fence are stripped as before.
+- **Draft bytes match lazygit's own.** lazygit 0.66.3 stores the preserved
+  message as summary + `\n` + description, no trailing newline
+  (`SplitPreservedCommitMessage`, `commit_message_context.go`); the script
+  used to add one. `commit` mode now also removes a draft left by an
+  earlier `message` run, which lazygit would pre-fill into the next `c`.
+- **Model selection.** Default: whatever llama-server serves at
+  `LAZYGIT_AI_URL` (ToshLLM, `http://127.0.0.1:8080/v1`), read from
+  `/v1/models` and selected as `llama.cpp/<id>` - ToshLLM reports the
+  loaded GGUF path, which is also what omp's implicit `llama.cpp` provider
+  discovers. `LAZYGIT_AI_MODEL=provider/id` is any selector omp knows and
+  skips the server (`llama-pi/qwen3.8-pi`); a bare name is that server's
+  model id. A rejected key (401/403) is reported as such, not as a dead
+  server. The key reaches omp through `LLAMA_CPP_API_KEY`.
+- **Traps, each paid for once.**
+  - omp's compaction defaults are tuned for 200k windows: in 32k they fire
+    near 16k tokens and keep 20k of recent messages, so nothing is
+    reclaimed and the model starts over. Per-run overlay (`--config`):
+    `compaction.thresholdTokens: 22000`, `keepRecentTokens: 4000`.
+  - A 15k-character diff line makes the read tool report ~500 pseudo-lines,
+    and the model pages through them. Cut at 500.
+  - A two-page digest was read to line 300 and never continued. One page.
+  - The read tool resolves `0005.patch` to `patches/0005.patch` by suffix
+    match, so a wrong path does not fail loudly.
+  - `set -e` reaches the background wrapper: a failing agent exit skipped
+    the line that records the exit code, and the poll loop then waited for
+    the deadline. `cmd && echo 0 >rc || echo $? >rc`.
+  - The result can land during the loop's last sleep; re-read it after the
+    loop, or a fast agent is reported as "failed (exit 0)".
+  - `pkill` and `wait` return non-zero on the timeout path; guard them or
+    `set -e` exits with the wrong message.
+  - Finished background jobs are reaped in bash and dash alike (`kill -0`
+    fails), so the rc file carries the code, not liveness.
+  - The check's oracle must ignore the user's gitconfig
+    (`GIT_CONFIG_GLOBAL=/dev/null`): this machine's `diff.context = 1` made
+    line counts differ from the script's scrubbed run.
+  - Rename detection needs more than 50 % similarity: a fixture that
+    changed the long line of a 3-line file showed as delete + add.
+  - Editing a shell script while it runs corrupts that run: a header
+    comment edit mid-run produced `AGENT_RC: unbound variable` in flight.
+  - ToshLLM starts llama-server with `--api-key` on its command line, where
+    `ps` shows it to every local process.
+- **Verification.**
+  - `packages/lazygit/check-lazygit-ai.sh` (new: a fake `omp` that speaks
+    the RPC protocol, a fake `curl`, a scrubbed `env -i`, throw-away
+    repos). RED against the old script: 34 failed, 25 passed. Final: **98
+    passed, 0 failed.** It covers the guards, RPC-only stdin, the read-only
+    tool list, the server handshake and key handling, snapshot bytes
+    (patches byte-identical to `git diff`), digest rows and size, the first
+    commit, the 40k-line diff with a 15k-character line, the read budget
+    (under, over, lowered, stubborn to the deadline, provider error), the
+    reply cleanup, failure paths leaving no draft, workspace cleanup,
+    `commit` mode, and the prompt/digest contract.
+  - Real model: the table above. lazygit 0.66.3 driven in a pty (private
+    tmux server, `-f /dev/null`): `Ctrl+G` → draft on disk 16–17 s later →
+    `c` opens the panel with the summary and the four bullets filled in.
+  - Not measured: line coverage (no shell coverage tool here); the suite's
+    sections map one to one onto the script's branches. The budget tests
+    were written together with the RPC driver: their RED was the model
+    (three runs dead at the 180 s deadline), not the suite.
+- **Process notes.** The TDD evidence lives here (this repo's convention),
+  not in a separate report; no checkpoint commits (`AGENTS.md` §0). The
+  early designs were probed with repeated real-model runs on the big
+  fixture - about twenty agent runs, heavy for a 27B model on a 16 GB GPU.
+  The user asked for fewer and smaller calls; that is what the digest and
+  the budget deliver (one read plus the answer for a handful of files), and
+  the final design was confirmed with three small runs.
+- **Docs.** `lazygit_usage.md` (AI section, env table), `config.yml`
+  command texts, `AGENTS.md` §5 (read-only rule, RPC, overlay).
+
 ## 2026-11-26
 
 ### oh-my-zsh core + every custom plugin

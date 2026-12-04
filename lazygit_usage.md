@@ -3,40 +3,71 @@
 Setup: `packages/lazygit/config.yml` (dotbot-symlinked to
 `~/Library/Application Support/lazygit/config.yml`). Requires **lazygit ≥ 0.65**
 (Homebrew), **delta** for diff rendering, **gh** for PR integration, and — for
-the AI commands — the local qwen llama-server (ToshLLM) at
-`http://127.0.0.1:8080/v1` with its API key in `~/.config/toshllm/api-key`
-(untracked, chmod 600; same pattern as `gh` hosts.yml — never hardcode it).
+the AI commands — **omp** (the local agent), **jq**, and a local llama-server:
+ToshLLM at `http://127.0.0.1:8080/v1` by default, with its API key in
+`~/.config/toshllm/api-key` (untracked, chmod 600; same pattern as `gh`
+hosts.yml — never hardcode it).
 Runs inside tmux (footer messages) and inside the nvim snacks float (`<leader>gg`).
 
 Theme: Solarized Osaka Dark, nerd fonts v3, custom `delta` diff renderer (`lazygit-carakan` — shared by lazygit and git CLI).
 
 ---
 
-## AI commit messages (local qwen)
+## AI commit messages (local model, read-only agent)
 
-All logic lives in **`bin/lazygit-ai`** (one script, one prompt — edit
-`packages/lazygit/prompt` to change how qwen replies; it's linked to
-`~/.config/lazygit-ai/prompt` by dotbot). The custom commands in
-`config.yml` are one-liners calling it. Both act on the **staged** diff, split
-in two: **modified tracked files** (`git diff --cached --diff-filter=M`) go in
-as the full analyzable diff; everything else — added/deleted/renamed
-(`--diff-filter=m --name-status`) — is passed as **name + status reference
-only**, so huge new files (lockfiles, blobs) can't overflow the model's
-64k-token context. The prompt tells qwen to treat that second section as
-reference. Feedback is a **tmux status-line message** (5 s,
-non-blocking); outside tmux it degrades to silent. Failures (no staged
-changes, server down, empty reply) surface as a lazygit error popup **with
-the server's reason** — e.g. a huge staged diff that exceeds the model's
-64k-token context reports the token counts; no draft is left behind. The
-diff is streamed (stdin → jq → curl), so its size never hits the OS argv
-limit. Env overrides: `LAZYGIT_AI_URL`, `LAZYGIT_AI_MODEL`,
-`LAZYGIT_AI_TIMEOUT`, `LAZYGIT_AI_PROMPT`, `TOSHLLM_API_KEY`.
+All logic lives in **`bin/lazygit-ai`** (one script); the custom commands in
+`config.yml` are one-liners calling it. The prompt is
+`packages/lazygit/prompt` (linked to `~/.config/lazygit-ai/prompt` by
+dotbot) and is the agent's **system prompt** — edit it to change how the
+model replies. Both commands act on the **staged** changes.
+
+**The diff is never sent to the model.** The script writes the staged
+changes into a private snapshot directory (`mktemp -d`, mode 0700, removed
+afterwards) and starts the local agent (`omp`) there with **read-only
+tools** — `read`, `grep`, `glob`:
+
+| File | Content |
+|---|---|
+| `DIGEST` | the agent's entry point, sized to one read (up to 20 files) or two: the last 10 commit subjects (style, type and scope reference), one line per staged file — status (A/M/D/R…), `+adds`, `-dels`, patch line count, patch file, path — and the start of every patch (changed lines only, 12–40 per file as the line budget allows) |
+| `NNNN.patch` | the staged diff of one file each, complete — a new file appears as `+` lines; lines over 500 characters are cut with `...[+N chars]` |
+
+The agent reads `DIGEST` and answers from it, opening a patch only where it
+wants depth. **A longer diff only makes `DIGEST` a little longer; it does not
+overflow the context.** The previous design posted the whole modified-file
+diff in one `chat/completions` request and died on the server's token-count
+error; added files were names only.
+
+**Few, bounded calls.** The script drives the agent over omp's RPC mode and
+counts finished tool calls. Past `LAZYGIT_AI_MAX_READS` in a turn it aborts
+the turn and asks for the message outright — twice at most, all within
+`LAZYGIT_AI_TIMEOUT`. The model cannot hold the spinner until the deadline by
+reading on: left to itself it spent 11 tool calls on one 528-line patch.
+
+Feedback is a **tmux status-line message** (5 s, non-blocking); outside tmux
+it degrades to silent. Failures surface as a lazygit error popup **with the
+reason** — no staged changes, server down (names the server), rejected API
+key, agent failure (the provider's error or its last stderr lines), empty
+reply, deadline reached (a model still reading after two forced turns) — and
+no draft is left behind.
+
+| Env override | Meaning | Default |
+|---|---|---|
+| `LAZYGIT_AI_URL` | OpenAI-compatible endpoint of the local server | `http://127.0.0.1:8080/v1/chat/completions` |
+| `LAZYGIT_AI_MODEL` | `provider/id` = any model omp knows, no server lookup (`llama-pi/qwen3.8-pi` is the tool-adapted LoRA served by `qwen3.8-pi-server`); a bare name = that server's model id | the server's first `/v1/models` entry, as `llama.cpp/<id>` |
+| `LAZYGIT_AI_TIMEOUT` | seconds for the whole agent run | `180` |
+| `LAZYGIT_AI_MAX_READS` | tool calls a turn may finish before it is aborted and told to answer | `5` (one for `DIGEST`, three patches, one spare) |
+| `LAZYGIT_AI_PROMPT` | system-prompt file | `~/.config/lazygit-ai/prompt` |
+| `LAZYGIT_AI_KEEP` | `1` keeps the workspace and prints its path to stderr | off |
+| `TOSHLLM_API_KEY` | server key | `~/.config/toshllm/api-key` |
 
 ### `Ctrl+G` — generate, review, commit yourself
 
 1. Stage files (`space`), focus the Files panel, press `Ctrl+G`.
-2. Spinner "Asking local qwen for a commit message..." while the diff goes to
-   `http://127.0.0.1:8080/v1/chat/completions`.
+2. Spinner "Local model is reading the staged diff..." while the agent works
+   through the snapshot: one read plus the answer, about 16 s for a handful
+   of files on the 27B model. A 44-file, 60k-line diff (264-line `DIGEST`)
+   took 40 s to 134 s, depending on how much of the read budget the model
+   spends.
 3. tmux footer: *"Ready to commit with LLM - press c to review and commit"*.
 4. Press `c` — the commit panel opens **pre-filled**: summary (first line) +
    description (body).
@@ -48,14 +79,17 @@ has no auto-push-on-commit option; rebinding `c` to `git commit && git push`
 would trade the message panel for git's editor.
 
 Draft lives in `$GIT_DIR/LAZYGIT_PENDING_COMMIT` (per-worktree; worktrees don't
-share drafts). `esc` in the panel clears it; lazygit deletes it after committing.
+share drafts), in lazygit's own preserved format: summary and description
+joined by a single newline, no trailing newline. `esc` in the panel clears
+it; lazygit deletes it after committing.
 
 ### `Ctrl+C` — generate and commit automatically (one-shot)
 
 Same generation, then `git commit -m` runs immediately with the full message
 (summary + body, hooks included) and the tmux footer confirms:
-*"LLM commit done: \<summary\>"*. lazygit auto-refreshes with the new commit.
-No draft is written, so a later `c` won't pick up a stale message.
+*"LLM commit done: \<summary\>"*. A draft left by an earlier `Ctrl+G` is
+removed with it — it would otherwise pre-fill the next `c`. lazygit
+auto-refreshes with the new commit.
 
 > Note: in the **Files panel** `Ctrl+C` is this command, not quit. Quit from
 > there with `q`/`<esc>`; `<c-c>` still quits in every other context and still
@@ -63,11 +97,21 @@ No draft is written, so a later `c` won't pick up a stale message.
 
 ### Message format
 
-Qwen replies with a conventional-commit summary (`type: subject`, ≤ 72 chars)
-plus a body explaining what/why. The command strips `<think>` blocks (Qwen3
-reasoning), trims whitespace, and maps first line → Commit summary, rest →
-Commit description (toggle focus with `<tab>`). Timeout: 120 s (27B model on
-CPU).
+The prompt asks for a conventional-commit subject (`type(scope): subject`,
+≤ 72 chars) in the style of the recent subjects, plus a body explaining
+what/why. The command strips `<think>` blocks, a wrapping code fence and
+surrounding whitespace, then maps first line → Commit summary, rest →
+Commit description (toggle focus with `<tab>`).
+
+### Verify after changes
+
+`packages/lazygit/check-lazygit-ai.sh` runs the script against a fake agent
+and a fake server — no model, no network — and checks that the agent gets a
+directory and nothing else, that its tools stay read-only, that the patches
+are the complete staged diff and the digest fits one read (including a
+40k-line diff with a 15k-character line), that a turn is cut off past its
+read budget, and that failures leave no draft. Run it after editing
+`bin/lazygit-ai` or the prompt.
 
 ---
 
