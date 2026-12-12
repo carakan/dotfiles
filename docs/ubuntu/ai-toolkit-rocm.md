@@ -1,5 +1,14 @@
 # AI Toolkit (ostris) on ROCm 10 — venv at ~/Desktop/ai-toolkit
 
+> **Status 2026-12-12: retired on this host.** The ai-toolkit checkout and its
+> venv were deleted — there are no plans to train images on this card, so the
+> ROCm 10 training stack is gone. What is left here is ComfyUI on ROCm 10.2
+> (inference/rendering) and Stack A (kohya + ROCm 5.7) for legacy LoRAs.
+> Keep this file as the recipe and the research log: it is the "why" behind
+> every fp16 / lr / bucketing rule quoted in the training repo's `TRAINING.md`,
+> and the install recipe below now runs on the **stable ROCm 10.2 wheels** if
+> the project ever comes back.
+
 Working setup of https://github.com/ostris/ai-toolkit on the RX 6800 XT.
 Executed and verified 2026-09-20. Base recipe + footguns: `pytorch-rocm.md`
 (read it first). Flash-attn build details incl. the flydsl footgun are in that
@@ -9,19 +18,26 @@ doc's flash-attention section.
 
 - venv from **python3.13.14** (linuxbrew). The repo's default venv came up on
   3.14 — recreated: `rm -rf venv && python3.13 -m venv venv`.
-- torch **2.15.0.dev20260919+rocm10.0** `--no-deps`. Version chosen by
-  torchvision: the newest torchvision METADATA (0.30.0.dev20260920) pins an
-  exact torch dev build (dev20260919) — install THAT torch, same dev series.
-- torchvision **0.30.0.dev20260920+rocm10.0** `--no-deps`
-- torchaudio **2.11.0.dev20260902+cpu** `--no-deps` (no rocm10.0 build exists)
-- triton-rocm pin of that torch: **3.8.0+gitc01b6774** (from torch wheel
-  METADATA; changes per dev build — always re-check) + rocm-sdk-core /
-  rocm-sdk-device-gfx1030 / rocm-sdk-libraries
-- torchcodec **0.17.0.dev20260920+cpu** `--no-deps`. Repo pins 0.9.1, which
-  requires `torch==2.9.*`. The nightly dev builds carry **no torch pin** —
-  the clean video-dep route on a nightly torch.
-- rocm shim wheel (see pytorch-rocm.md) — REQUIRED, requirements pull
-  torchao/diffusers/accelerate/bitsandbytes which all depend on torch.
+- torch **2.14.0+rocm10.2.0** `--no-deps` (stable, from AMD's index
+  `https://stable.repo.amd.com/rocm/whl-next/`)
+- torchvision **0.29.0+rocm10.2.0** `--no-deps` (upstream's pairing for torch
+  2.14; AMD ships no torchvision 0.30 for rocm10.2, so do not take torch 2.15)
+- torchaudio **2.11.1+rocm10.2.0** `--no-deps`
+- triton **3.9.0+git0a6e13e6.rocm10.2.0** (the only triton published for
+  rocm10.2) + rocm-sdk-core / rocm-sdk-devel / rocm-sdk-device-gfx1030 /
+  rocm-sdk-libraries **10.2.0** + `rocm-bootstrap==0.3.0` (torch and
+  torchvision both require ≥0.3.0)
+- torchcodec **0.17.0.dev20260920+cpu** `--no-deps` (unchanged). Repo pins 0.9.1,
+  which requires `torch==2.9.*`; the dev build carries **no torch pin** and
+  imports fine against torch 2.14.
+- the real `rocm` **10.2.0** metapackage (AMD's index) replaces the old
+  handmade shim wheel — the shim is only needed for the retired rocm10.0
+  nightly stack. requirements pull torchao/diffusers/accelerate/bitsandbytes,
+  all of which depend on torch, so keep the metapackage installed.
+- 2026-12-12: the whole stack moved from the rocm10.0 nightly to stable
+  rocm10.2.0 (see `pytorch-rocm.md` for the exact commands). triton 3.9 needs
+  the aiter patch #3 (`ACTUAL_HEAD_DIM` → `ACTUAL_HEAD_DIM_V`) or
+  `import flash_attn` dies.
 - flash_attn 2.8.4 + amd-aiter 0.1.14rc1.dev177 + flydsl 0.1.9.dev599 (source
   build from ~/Desktop/extras/flash-attention, gfx1030 aiter patches applied;
   see pytorch-rocm.md flydsl footgun — upstream broke this build after
@@ -58,11 +74,14 @@ toolkit uses SDPA by default, which on gfx1030 is the slow-but-correct path
 
 ## Triton state (don't "fix" blindly)
 
-aiter's install swapped dist `triton-rocm` → multi-backend `triton 3.8.0`
-(amd+nvidia backends; the build everything was verified on). torch's
-`triton-rocm==3.8.0+gitc01b6774` pin is satisfied by a shim dist-info wheel
-(same pattern as the rocm shim). Force-reinstalling triton-rocm would
-degrade it — only do that with a full flash-attn re-verification.
+aiter's install used to swap dist `triton-rocm` → multi-backend `triton 3.8.0`
+(amd+nvidia backends), with a shim dist-info satisfying torch's
+`triton-rocm==3.8.0+gitc01b6774` pin. Since the ROCm 10.2 upgrade (2026-12-12)
+the venv runs AMD's own `triton 3.9.0+git0a6e13e6.rocm10.2.0` straight from
+the index — torch 2.14 pins it exactly, so no shim is needed and `pip check`
+is clean. Keep it that way: force-reinstalling `triton-rocm` over the index
+build would degrade the aiter-chosen backend — only do that with a full
+flash-attn re-verification.
 
 ## ROCm fork merge (ChuloAI/ai-toolkit) — 2026-09-20
 

@@ -1,7 +1,8 @@
 # CuPy on ROCm 10 — source build for AMD GPUs (FastBlend etc.)
 
 Source of truth for making **CuPy** work on this machine (RX 6800 XT / gfx1030,
-ROCm 10.0 nightly torch venv). Done 2026-09-13; every step verified.
+ROCm 10.2 torch venv). Done 2026-09-13; every step verified; re-run the
+build after any ROCm SDK bump (2026-12-12: ROCm 10.1 → 10.2).
 Applies to any project whose deps pull in CuPy (ComfyUI-fastblend / PatchMatch
 video interpolation is the case that exposed it here).
 
@@ -42,12 +43,17 @@ no `thrust/`, no `hipcub/`. The pip `rocm-sdk-devel` wheel has everything
 
 ```sh
 pip install --no-deps \
-  "https://stable.repo.amd.com/rocm/core/whl-next/rocm-sdk-devel/rocm_sdk_devel-10.1.0-py3-none-linux_x86_64.whl"
+  "https://stable.repo.amd.com/rocm/core/whl-next/rocm-sdk-devel/rocm_sdk_devel-10.2.0-py3-none-linux_x86_64.whl"
 SP="$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")"
 tar -xf "$SP/rocm_sdk_devel/_devel.tar" -C "$SP"    # -> $SP/_rocm_sdk_devel/{include,lib,bin,share}
 ```
 (`download.pytorch.org/.../rocm-sdk-devel/` 404s on listing; the direct
 stable.repo.amd.com URL works. Include dirs per-lib: `include/hipblas/hipblas.h` etc.)
+
+Since the ROCm 10.2 upgrade the venv already carries the devel tree — the
+`rocm-sdk-devel==10.2.0` wheel installs `_rocm_sdk_devel` directly, so step 2
+is a no-op on a venv that was set up with the recipe in `pytorch-rocm.md`.
+Re-run it only for a venv that never got the wheel.
 
 ### 3. ROCM_HOME overlay prefix (no sudo needed)
 
@@ -77,6 +83,19 @@ for f in *.so.*; do base="${f%%.*}"; [ -e "$base.so" ] || ln -s "$f" "$base.so";
 ```
 
 ### 5. Build
+
+**The SYSTEM ROCm is mandatory for the build, not just for the runtime.** The
+HIP *device library* (libdevice / ocml.bc) ships only in the system ROCm
+(`/opt/rocm/amdgcn/bitcode`); the pip `rocm-sdk-core` wheel has no libdevice,
+so a build against the venv SDK alone dies in hipcc with
+`clang++: error: cannot find ROCm device library; provide its path via
+'--rocm-path'`. Headers and libs come from the venv SDK, the device library
+from `/opt/rocm`. (The 2026-09-13 build worked because ROCm 10.0 was
+installed system-wide; the 2026-12-12 rebuild waits for ROCm 10.2.)
+
+Helper scripts (kept in the dotfiles repo):
+`~/dotfiles/rocm/rocm-devel-rebuild.sh` (refresh `~/rocm-devel` for the
+current SDK) and `~/dotfiles/rocm/cupy-rebuild.sh` (the whole build below).
 
 Full script (kept here verbatim — the `/tmp` copy is transient):
 

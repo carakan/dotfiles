@@ -4,6 +4,8 @@ Day-to-day operation, failure modes, thermal stack, and the measured performance
 envelope of the ComfyUI install. Install/SDK/flash-attn internals live in
 `pytorch-rocm.md`; this file covers everything that happens *while running*.
 Last verified: 2026-10-08 on ComfyUI 0.39.2, torch 2.14.0+rocm10.1.0.
+Host moved to **Ubuntu 26.04.1 + ROCm 10.2** on 2026-12-12; the stack is now
+torch 2.14.0+rocm10.2.0 (see the upgrade runbook at the bottom).
 
 ---
 
@@ -32,6 +34,18 @@ why it must stay:
 | `faulthandler` + SIGUSR1 | `kill -USR1 <pid>` dumps all thread stacks to the log (diagnoses CPU-spins) |
 
 Session log: `logs/comfy_YYYYmmdd_HHMMSS.log` (every "Prompt executed" line).
+
+---
+
+## GPU exclusivity
+
+This card is also the target for a **local LLM server** (Qwen4-35B-A3B
+abliterated on the Strata/NotensorStrata fork, planned — see
+`qwen4-strata-llm.md`). That engine takes ~15 GiB of the 16 GiB card, so the
+two workloads **cannot run at the same time**: stop ComfyUI before serving the
+model, and stop the model before starting ComfyUI. Any OOM or
+`hipErrorLaunchFailure` right after one of them started is usually just the
+other one still holding VRAM.
 
 ---
 
@@ -137,28 +151,43 @@ Deletes are permanent (trash disabled) and hit the real file.
 
 ---
 
-## Ubuntu 26.04 LTS upgrade runbook (planned, NOT executed)
+## Ubuntu 26.04 LTS upgrade — executed 2026-12-12
 
-Decision 2026-10-08: stay on 24.04 for now; this is the plan for later.
+The 2026-10-08 decision ("stay on 24.04 for now") was reversed on 2026-12-12,
+together with the ROCm 10.1 → 10.2 bump. What actually happened, and the
+differences from the 2026-10-08 plan:
 
-1. **Backup with real rollback** — `do-release-upgrade` has no undo.
-   Timeshift snapshot, or `rsync -a` of `/home/carakan` (dotfiles, venv,
-   ComfyUI repo; `models/` optional) + `/etc`.
-2. **Python 3.13 via asdf** (user decision — not apt): install asdf, add
-   python plugin, `asdf install python 3.13.9`, recreate/retarget the venv
-   against the asdf interpreter. The venv is 3.13-specific; 26.04 defaults to
-   3.14 but 3.13 stays in the archive if apt is preferred instead.
-3. **`/opt/rocm` orphan audit** (pre-flight, read-only): 32 dpkg
-   rocm/amdgpu packages with the AMD apt repo already removed — the release
-   upgrader will offer to delete them. Audit what actually loads from
-   `/opt/rocm` at runtime (expected: nothing; the venv's TheRock wheels bundle
-   their own libs). Strip `ROCM_PATH`/`hipconfig` lines from `runme.sh` if
-   confirmed unused.
-4. **Kernel**: no DKMS here (in-tree amdgpu) — nothing to rebuild, but KFD/
-   amdgpu behavior changes. The hipErrorLaunchFailure instability exists on
-   the current kernel; the new one may improve or worsen it. Unknown until
-   tested.
-5. **Post-upgrade smoke sequence, in order**: `./venv/bin/python -c "import
-   torch; print(torch.cuda.is_available())"` → `./runme.sh` → warmup render
-   succeeds → one real video render → `gpu-fan status` shows `mode=manual`
-   → journalctl shows no new amdgpu faults.
+1. **Backup — no snapshot was possible.** The root fs is ext4 on a SATA SSD
+   and timeshift is not installed, so there is no filesystem snapshot to roll
+   back to. The backup is targeted instead:
+   `/home/carakan/upgrade-backup-20261212/` holds `etc.tar.gz` (all of `/etc`,
+   root-only files skipped), `dpkg-selections.txt`, `apt-sources.tar.gz`,
+   `alternatives-before.txt`, `uname-before.txt`, copies of `~/.zshrc` and
+   `runme.sh`, and a `pip freeze` per venv. Recovery = restore `/etc` + re-run
+   the pip recipes in `pytorch-rocm.md`.
+2. **Python: asdf was NOT used.** The 2026-10-08 plan said "python3.13 via
+   asdf"; in reality the venvs run **Homebrew** python 3.13.14
+   (`/home/linuxbrew/.linuxbrew/...`) and the asdf install is empty
+   (`asdf current` prints nothing). 26.04 moves the *system* interpreter to
+   python 3.14; the venvs stay on Homebrew 3.13 and need no recreation. They
+   do break if Homebrew's python moves to a new Cellar version (the venv
+   points at `.../Cellar/python@3.13/3.13.14/`).
+3. **`/opt/rocm` was purged before the upgrade, not audited.** The ROCm 10.1
+   apt packages (`amdrocm-*10.1`) were removed outright, so `/opt/rocm` was
+   empty when the upgrader ran and it had nothing to offer to delete. ROCm
+   10.2 is reinstalled afterwards from AMD's `ubuntu2604` repo.
+4. **Old kernels purged, HWE kept as fallback.** The 6.11 and 6.14
+   images+headers went; 24.04's HWE 7.0.0-44 stayed until 26.04's own kernel
+   lands. No DKMS here (in-tree amdgpu) — nothing to rebuild, but KFD/amdgpu
+   behaviour changes: the `hipErrorLaunchFailure` instability exists on the old
+   kernel and may improve or worsen on the new one.
+5. **Side effects to expect.** The upgrader removed **albert** (it was
+   installed from a local `.deb`, so there is no repo to restore it from) and
+   disables third-party apt sources while it runs (tailscale) — re-enable
+   those afterwards.
+6. **Post-upgrade sequence, in order**: install ROCm 10.2 + dev headers →
+   point `update-alternatives` at `core-10.2` → rebuild `~/rocm-devel` and
+   cupy against the 10.2 SDK → `./venv/bin/python -c "import torch; print(torch.cuda.is_available())"`
+   → `./runme.sh` → warmup render succeeds → one real video render →
+   `gpu-fan status` shows `mode=manual` → journalctl shows no new amdgpu
+   faults.

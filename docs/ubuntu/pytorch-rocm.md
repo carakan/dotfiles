@@ -27,20 +27,70 @@ packages), Python 3.13
    graph depends on `torch` and torch's own `rocm[device-all,libraries]==10.0.*`
    dependency cannot be satisfied. Fix: the `rocm` shim wheel (below). This
    happens even when the installed torch version satisfies the requirement.
-4. **ROCm 10.0 torch existed only as a nightly; ROCm 10.1 has STABLE wheels.**
-   Since 2026-10-04 the ComfyUI venv runs the stable pairing from AMD's index
-   `https://stable.repo.amd.com/rocm/whl-next/` (see the 2026-10-04 note in the
-   venv section below): `torch==2.14.0+rocm10.1.0`,
-   `torchvision==0.29.0a0+rocm10.1.0` (the `a0` is AMD's official pairing for
-   stable 2.14.0, not a dev build), `torchaudio==2.11.0.3+rocm10.1.0` (a real
-   ROCm torchaudio exists at last — no CPU stand-in needed). The rocm10.0
-   nightly recipe below is kept for history/fallback.
+4. **ROCm 10.0 torch existed only as a nightly; 10.1 and 10.2 have STABLE
+   wheels.** Since 2026-10-04 the ComfyUI venv runs the stable pairing from
+   AMD's index `https://stable.repo.amd.com/rocm/whl-next/`: as of 2026-12-12
+   that is `torch==2.14.0+rocm10.2.0`,
+   `torchvision==0.29.0+rocm10.2.0`, `torchaudio==2.11.1+rocm10.2.0`,
+   `triton==3.9.0+git0a6e13e6.rocm10.2.0` (the 10.1 set was
+   `torch==2.14.0+rocm10.1.0`, `torchvision==0.29.0a0+rocm10.1.0`,
+   `torchaudio==2.11.0.3+rocm10.1.0`, `triton==3.8.0+git669b31ac.rocm10.1.0`).
+   The rocm10.0 nightly recipe below is kept for history/fallback.
+5. **The 10.2 wheels pin `rocm-bootstrap>=0.3.0`.** `torch` and `torchvision`
+   both require it, and the venv still carried `rocm-bootstrap 0.1.0` from the
+   10.1 install → `pip check` fails until it is bumped:
+   `pip install --no-deps --index-url https://stable.repo.amd.com/rocm/whl-next "rocm-bootstrap==0.3.0"`.
+6. **triton 3.9 breaks the aiter copy of flash-attn's AMD kernels.** The
+   vendored `flash_attn_triton_amd/bwd.py` lists the autotune key
+   `"ACTUAL_HEAD_DIM"` while the kernel signature is `ACTUAL_HEAD_DIM_V` → every
+   `import flash_attn` dies with `ValueError: key contains names that are not
+   kernel arguments`. Fix: rename the three quoted keys (see the aiter patch
+   list below). Upstream aiter has restructured that file, so patching locally
+   is the cheap path.
 
 ---
 
 ## Installing PyTorch ROCm 10 into a venv (reusable)
 
-**2026-10-04 — stable ROCm 10.1 upgrade (ComfyUI venv, verified):** the whole
+**2026-12-12 — stable ROCm 10.2 (ComfyUI + ai-toolkit venvs, verified on the
+RX 6800 XT):** same recipe shape as 10.1, new pins. Uninstall first — that
+also drops the old `_rocm_sdk_{core,devel,libraries}` trees (~6.6 GB) and the
+`triton` dist-info, which otherwise backtracks pip.
+
+```sh
+pip uninstall -y torch torchvision torchaudio rocm rocm-sdk-core rocm-sdk-devel \
+  rocm-sdk-device-gfx1030 rocm-sdk-libraries amd-torch-device-gfx1030 \
+  amd-torchvision-device-gfx1030 triton
+
+pip install --no-deps --index-url https://stable.repo.amd.com/rocm/whl-next \
+  "rocm==10.2.0" "rocm-sdk-core==10.2.0" "rocm-sdk-devel==10.2.0" \
+  "rocm-sdk-device-gfx1030==10.2.0" "rocm-sdk-libraries==10.2.0" \
+  "rocm-bootstrap==0.3.0" \
+  "triton==3.9.0+git0a6e13e6.rocm10.2.0" \
+  "amd-torch-device-gfx1030==2.14.0+rocm10.2.0" \
+  "amd-torchvision-device-gfx1030==0.29.0+rocm10.2.0" \
+  "torch==2.14.0+rocm10.2.0" "torchvision==0.29.0+rocm10.2.0" \
+  "torchaudio==2.11.1+rocm10.2.0"
+```
+
+What the index actually ships for `rocm10.2.0` (cp313): torch 2.13/2.14/2.15,
+torchvision 0.28/0.29/0.29.2, torchaudio 2.11.0.2/2.11.0.3/2.11.1, triton
+3.9.0 only, `rocm-sdk-{core,devel,libraries,device-gfx1030}` 10.2.0, the real
+`rocm` 10.2.0 metapackage (an sdist — pip builds it), `rocm-bootstrap` up to
+0.3.0. **Take torch 2.14.0 + torchvision 0.29.0** (upstream's own pairing).
+AMD publishes no torchvision 0.30 for rocm10.2, so torch 2.15.0 would leave
+you without a matching torchvision.
+
+Verified after the install: `torch 2.14.0+rocm10.2.0`, `torch.version.hip
+7.17.26434`, `torch.cuda.is_available() → True`, device `AMD Radeon RX 6800
+XT` / `gfx1030`, `pip check` clean. The same recipe was applied to the
+ai-toolkit venv, whose old stack was a rocm10.0 **nightly** plus a handmade
+shim wheel — the real 10.2 metapackage replaces the shim, so delete
+`/tmp/rocm-shim*` leftovers too. That venv was removed the same day
+(2026-12-12): the ai-toolkit project is retired on this host, so the ComfyUI
+venv is now the only torch/ROCm consumer here.
+
+**2026-10-04 — stable ROCm 10.1 upgrade (ComfyUI venv, previous):** the whole
 nightly dance below is obsolete for 10.1. AMD's stable index hosts everything,
 including the real `rocm` metapackage (no handmade shim needed) and
 per-arch SDK wheels. Proven sequence, gfx1030-only:
@@ -165,6 +215,21 @@ FLASH_ATTENTION_TRITON_AMD_ENABLE=TRUE \
   pip install --no-build-isolation .
 ```
 
+**2026-12-12 (ROCm 10.2, triton 3.9):** do NOT uninstall `amd-aiter` any
+more — reinstalling it wipes the gfx1030 patches above. Rebuild only
+flash-attn against the already-patched system aiter, and run it from the
+source directory (`pip install .` from any other cwd builds the wrong
+project):
+
+```sh
+cd ~/Desktop/extras/flash-attention
+FLASH_ATTENTION_USE_SYSTEM_AITER=TRUE FLASH_ATTENTION_TRITON_AMD_ENABLE=TRUE \
+  pip install --no-build-isolation .
+```
+
+Then apply patch #3 (`ACTUAL_HEAD_DIM` → `ACTUAL_HEAD_DIM_V`) and verify with
+`python -c "from flash_attn import flash_attn_func; print('ok')"`.
+
 **2026-09-23 (upstream #2900): `FLASH_ATTENTION_USE_SYSTEM_AITER=TRUE`** skips
 the vendored `third_party/aiter` install entirely — it uses the already-installed
 patched aiter and validates it provides the required symbols. This bypasses the
@@ -199,6 +264,17 @@ with `KeyError: Unknown GPU architecture: gfx1030` without them):
    `19: "gfx1030",` and to `GFX_CU_NUM_MAP`: `"gfx1030": 64,`
 2. `aiter/jit/core.py` — add `"gfx1030",` to the `allowed_archs` list in
    `validate_and_update_archs()`.
+3. `aiter/ops/triton/_triton_kernels/flash_attn_triton_amd/bwd.py` — rename the
+   three quoted autotune keys `"ACTUAL_HEAD_DIM"` → `"ACTUAL_HEAD_DIM_V"`
+   (in `PREPROCESS_AUTOTUNE_KEYS`, `CAUSAL_AUTOTUNE_KEYS`,
+   `NONCAUSAL_AUTOTUNE_KEYS`). Needed from triton 3.9 on (ROCm 10.2): the
+   kernel signature uses `ACTUAL_HEAD_DIM_V`, and triton rejects autotune keys
+   that are not kernel argument names →
+   `ValueError: key contains names that are not kernel arguments: ACTUAL_HEAD_DIM`.
+   Apply it in the source tree
+   (`~/Desktop/extras/flash-attention/third_party/aiter/aiter/ops/triton/_triton_kernels/flash_attn_triton_amd/bwd.py`)
+   as well, so reinstalls keep the fix. Upstream aiter has since restructured
+   that file — patching locally is cheaper than re-vendoring their tree.
 
 **First-run JIT build** needs HIP headers that the system ROCm 10 runtime
 package does not ship (`/opt/rocm/core-10.0/include` has no `hip/`). They live
@@ -239,9 +315,11 @@ against SDPA: rel. diff 0.03%.
   no. MFMA matrix instructions: gfx950-only. WMMA: RDNA3+. Anything tuned for
   MI300 will refuse to run or silently need fallbacks. Expect per-project
   patching exactly like the aiter one above.
-- **Torch = nightly only.** No stable `+rocm10.0` wheels; torchvision lags
-  torch by ~2 days and hard-pins one exact dev build; torchaudio has no ROCm
-  build at all (use CPU). Dates must line up across the stack.
+- **Torch versions must still line up.** Since ROCm 10.1 AMD ships stable
+  wheels, but the pairing is fixed: torch 2.14 ↔ torchvision 0.29 (no tv 0.30
+  in the rocm10.2 index), triton 3.9.0 is the only triton published for 10.2,
+  and the real `rocm` metapackage + `rocm-bootstrap==0.3.0` must be installed
+  explicitly or pip backtracks to CUDA torch.
 - **The pip CUDA-backtrack** (footgun #3) can happen through any transitive
   dependency of any package you install later. The shim wheel + torch-less
   requirements.txt are the standing defenses; re-check with
@@ -269,11 +347,18 @@ against SDPA: rel. diff 0.03%.
 2026-09-13: the devel headers/libs no longer live only inside the ComfyUI venv.
 
 - `~/rocm-devel` — hardlink copy of the venv's `_rocm_sdk_devel` tree (2.8 GB
-  logical, ~0 extra disk; survives venv deletion). All internal relative
-  symlinks into `_rocm_sdk_core` were replaced with hardlinks (0 dangling).
-  Repointed to 10.1.0 on 2026-10-04 (internal relative links break at $HOME —
-  resolve each link against the venv source tree, then hardlink the resolved
-  core/libraries target; llvm/amd-smi internal links left relative).
+  logical, ~0 extra disk; survives venv deletion). Repointed to 10.2.0 on
+  2026-12-12.
+  Rebuild it with `~/dotfiles/rocm/rocm-devel-rebuild.sh` (takes seconds).
+  **The symlink rule matters**: the SDK's relative links (e.g.
+  `include/roctracer/roctx.h → ../../../_rocm_sdk_core/include/roctracer/roctx.h`)
+  are relative to the link's own directory *inside the venv*, so after the copy
+  they dangle. Resolve each link **against its original location in the SDK**
+  (same relative path inside `_rocm_sdk_devel`) and point the copy at the
+  absolute result — resolving them against the copy or against the tree root
+  leaves 151 dangling headers and every HIP build fails on `roctx.h:
+  No such file or directory`. The script does it right (2 804 links fixed on
+  2026-12-12; 0 dangling under `include/` afterwards).
 - `~/.zshrc` sources `~/rocm-devel/env.sh` → global `CPATH`/`LIBRARY_PATH`.
   `hipcc` comes from `/opt/rocm/bin` (already on PATH).
 - Repoint after a future SDK update: extract the new `rocm_sdk_devel` wheel's

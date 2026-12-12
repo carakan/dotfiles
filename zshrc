@@ -237,12 +237,18 @@ export HCC_AMDGPU_TARGET=gfx1030
 
 export HIP_VISIBLE_DEVICES=0
 export GFX_ARCH=gfx1030
-export ROCM_VERSION=10.1.0
+export ROCM_VERSION=10.2.0
 
 
-export CMAKE_HIP_COMPILER=$(hipconfig -l)/clang++
-export HIPCXX=$(hipconfig -l)/clang
-export HIP_PATH=$(hipconfig -p)
+# hipconfig lives in /opt/rocm/bin. Between a ROCm purge and its reinstall
+# that path is empty, and an unguarded $(hipconfig -l) throws
+# "command not found: hipconfig" in every new shell (seen 2026-12-12 during
+# the 10.1 -> 10.2 swap). Guard it.
+if command -v hipconfig >/dev/null 2>&1; then
+  export CMAKE_HIP_COMPILER="$(hipconfig -l)/clang++"
+  export HIPCXX="$(hipconfig -l)/clang"
+  export HIP_PATH="$(hipconfig -p)"
+fi
 # HIP_VISIBLE_DEVICES=0 (set above) selects the 6800 XT; do NOT set it to $(hipconfig -R):
 # that returns a filesystem path, and an empty/invalid value hides ALL GPUs from PyTorch
 
@@ -250,7 +256,9 @@ export HIP_PATH=$(hipconfig -p)
 # ROCm 10 devel headers/libs (global, hardlink copy of the rocm-sdk-devel wheel).
 # Lets ANY project/venv source-build HIP packages (cupy, flash-attn, aiter...);
 # survives venv deletion. CPATH/LIBRARY_PATH are compile-time only, no runtime effect.
-source "$HOME/rocm-devel/env.sh"
+# Same for the devel tree: it is rebuilt from the rocm-sdk-devel wheel, and it
+# is absent while ROCm is being reinstalled.
+[ -f "$HOME/rocm-devel/env.sh" ] && source "$HOME/rocm-devel/env.sh"
 
 # export PYTORCH_HIP_ALLOC_CONF=expandable_segments:True  # POISON: nondeterministic black/garbage renders on ROCm 10 nightly — proven 2026-09-13, do not enable
 
