@@ -251,10 +251,12 @@ tmux-fzf's pane picker):
 - `prefix g` — tmux 3.8's built-in `move` table: `1`-`4` and arrows move a
   floating pane, Meta resizes it, `,` and `.` open the move and move+resize menus.
 
-Status bar: the battery widgets are set only when `/sys/class/power_supply/BAT*`
-exists. This box is a desktop; tmux-battery's scripts otherwise print
+Status bar: no battery widgets at all. This box is a desktop with no battery,
+so tmux-battery's scripts printed
 `find: '/sys/class/power_supply/…': No such file or directory` into the status
-line.
+line on every refresh; the plugin, the `#{battery_*}` placeholders and the
+`if-shell` gate that made them conditional are all gone, and
+`@onedark_widgets` is `"#(prefix_highlight)"`.
 
 `@resurrect-processes` — three macOS `rails` entries that match nothing here — is
 gone. tmux-resurrect's defaults cover what this box runs, and ComfyUI and the LLM

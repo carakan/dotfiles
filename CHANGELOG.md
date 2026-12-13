@@ -46,13 +46,12 @@ was reached lives here.
   or non-interactive children), `~/rocm-devel/env.sh` sourcing, the `HOMEBREW_*`
   tuning, `SSH_AUTH_SOCK` for the systemd user agent (guarded on the socket
   existing — an `SSH_AUTH_SOCK` pointing at a missing socket leaves ssh with no
-  agent), `taillog`/`taillogg`, and `tmux-battery`: `@onedark_widgets` carried
-  `#{battery_graph}`/`#{battery_percentage}` with no plugin loaded to define
-  them, so the status line rendered the placeholders. The widgets are now
-  gated on a battery actually existing (`/sys/class/power_supply/BAT*`, or
-  `pmset -g batt` reporting `InternalBattery`), because on this desktop
-  tmux-battery's scripts answer `find: …/charge_full: No such file or directory`
-  into the status line on every refresh.
+  agent), `taillog`/`taillogg`. `tmux-battery` is *not* among them: `@onedark_widgets`
+  carried `#{battery_graph}`/`#{battery_percentage}` with no plugin loaded to
+  define them, so the status line rendered the placeholders, and this hardware
+  has no battery at all. The whole battery configuration is deleted — the
+  plugin line, the placeholders and the `if-shell` gating that was first added
+  to make them conditional — leaving `@onedark_widgets "#(prefix_highlight)"`.
 - **Deliberate supersessions**: `main_ubuntu`'s `bin/clipcopy` + the
   `Enter`/`y`/`MouseDragEnd1Pane` binds replace `tmux-clip` and
   `@override_copy_command`; `bin/tmux-float-toggle` + `prefix F` replace the
@@ -71,20 +70,27 @@ was reached lives here.
   `theme.dark`, `update.auto`). `packages/opencode/commands/` gained a
   `.gitkeep`: the COMMON manifest links it and git does not track empty
   directories, so a fresh clone had a link to nothing.
-- **Font**: this box had only the plain `Maple Mono NF` build; the repo's
-  documented dependency is the NFM one (`MapleMono-NFM-*` PostScript names,
-  `packages/kitty/kitty.conf`). Without it kitty fell back to Noto Sans.
-  Installed `MapleMono-NFMono-unhinted.zip` (maple-font v8.0-beta.4) into
-  `~/.local/share/fonts/MapleMono-NFM/` + `fc-cache -f`;
-  `fc-match ':postscriptname=MapleMono-NFM-Light'` resolves and kitty starts
-  clean. The ubuntu branch's `font_family Maple Mono NF` + `symbol_map` block
-  was therefore *not* kept: NFM bakes the Nerd Font icons in, so the
-  symbol_map is dead weight, and PLATFORMS.md records why the plain NF build
-  was dropped (icons 1.4-1.9x the cell width). `font_size` is main_ubuntu's
-  14.4, not the box's old 11.5.
-- **atuin**: `packages/sh/zshrc` ran `eval "$(atuin init zsh)"` unguarded and
-  atuin is not installed here, so every interactive shell printed
-  `command not found: atuin`. Guarded it like the zsh-patina line below it.
+- **Font (user's call)**: this box keeps the font it already had —
+  `font_family Maple Mono NF`, `bold_font auto` / `italic_font auto`, its
+  `symbol_map U+E000-U+F8FF,U+F0000-U+FFFFF` and `font_size 11.5`. The
+  `MapleMono-NFMono-unhinted.zip` (v8.0-beta.4) install and `fc-cache -f` are
+  still on the box but unused: `packages/kitty/kitty.conf` names the NF faces
+  again, and the NFM PostScript names above them are overridden by that block,
+  exactly as on the `ubuntu` branch. PLATFORMS.md keeps documenting NFM/NFMT as
+  the macOS dependency.
+- **Branch topology + terminal choices (user's call)**: the merge
+  fast-forwarded onto `main_ubuntu` (3517473, parents 37044ae + db0fdac) and
+  the working `ubuntu-migrate` branch was deleted — `main_ubuntu` is the only
+  branch. `kitty_mod ctrl+shift` and `text_composition_strategy platform` stay
+  at the values this box was already running, not main_ubuntu's `ctrl+alt` /
+  `legacy`. `ZSH_TMUX_AUTOSTART` stays main_ubuntu's `true`; the one-line flip
+  is `export ZSH_TMUX_AUTOSTART=false` in `packages/sh/zshrc` if new windows
+  dropping into tmux turns out to be unwanted here or on the Mac.
+- **atuin**: `packages/sh/zshrc` ran `eval "$(atuin init zsh)"` unguarded, so
+  every interactive shell printed `command not found: atuin`. Guarded it like
+  the zsh-patina line below it *and* installed atuin 18.28.0 here
+  (`brew install atuin`, bottled), so the guard passes and shell history search
+  works.
 - **Verify**: no conflict markers anywhere; every `path:` in the three
   manifests resolves to a tracked file; every file in `git ls-tree -r ubuntu`
   has a counterpart in the result (the only absences are the four deliberate
@@ -92,9 +98,11 @@ was reached lives here.
   exits 0 with "All links have been set up" for both manifests; an
   interactive zsh in a pty loads clean (`ROCM_VERSION=10.2.0`, `taillog`,
   `SSH_AUTH_SOCK=/run/user/1000/ssh-agent.socket`); a throwaway tmux server
-  (`tmux -L migverify -f ~/.tmux.conf`) loads with
-  `@onedark_widgets "#(prefix_highlight)"` — the battery branch, because this
-  desktop has no `/sys/class/power_supply/BAT*`.
+  (`tmux -L fzfcheck -f ~/.tmux.conf`) loads with
+  `@onedark_widgets "#(prefix_highlight)"` and zero battery keybindings;
+  kitty 0.51 starts clean on the reverted config — an invalid
+  `text_composition_strategy` value makes kitty traceback, the reverted config
+  does not; an interactive zsh loads with atuin on PATH.
 
 ## 2026-11-26
 
