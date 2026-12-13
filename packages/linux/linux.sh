@@ -100,9 +100,16 @@ set_key org.gnome.desktop.peripherals.keyboard repeat-interval 28
 # Mouse & touchpad                                                            #
 ###############################################################################
 
-# Natural (reversed) scrolling on both devices.
-set_key org.gnome.desktop.peripherals.mouse natural-scroll true
+# Scroll direction differs per device on purpose: the mouse keeps traditional
+# scrolling (wheel-down moves content down); the touchpad stays natural
+# (content follows your fingers, macOS-style).
+set_key org.gnome.desktop.peripherals.mouse natural-scroll false
 set_key org.gnome.desktop.peripherals.touchpad natural-scroll true
+
+# Speed. GNOME exposes one `speed` knob per device (range -1..1, 0 = neutral)
+# and no separate wheel-scroll multiplier, so this is the only speed lever
+# dconf gives us. Raise the mouse; leave the touchpad neutral.
+set_key org.gnome.desktop.peripherals.mouse speed 0.3
 
 # Tap-to-click, and ignore accidental palm touches while typing.
 set_key org.gnome.desktop.peripherals.touchpad tap-to-click true
