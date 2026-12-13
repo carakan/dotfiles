@@ -11,8 +11,12 @@ Type=simple
 WorkingDirectory=/home/carakan/Desktop/NoTensorStrata
 Environment=MODELS_ROOT=/run/media/carakan/WDATA/llm
 Environment=NOTENSOR_STATE_DIR=%h/.notensor
+# The API token for the LAN clients: read from a 0600 file, not from the
+# command line (ps shows every process' arguments). The serve reads
+# STRATA_API_KEY itself.
+EnvironmentFile=%h/.config/strata-q40/env
 ExecStartPre=/bin/sh -c 'udisksctl mount -b /dev/disk/by-uuid/0E38DDB738DD9E51 >/dev/null 2>&1 || true'
-ExecStart=/home/carakan/Desktop/NoTensorStrata/terminal/bin/notstrata q40
+ExecStart=/home/carakan/Desktop/NoTensorStrata/terminal/bin/notstrata q40 --host 0.0.0.0
 # The desktop session sets RLIMIT_RTTIME (200 s of real-time CPU), which Linux
 # answers with SIGKILL and no message — the engine's own warning. Unlimited
 # here, so the serve is not killed mid-generation.

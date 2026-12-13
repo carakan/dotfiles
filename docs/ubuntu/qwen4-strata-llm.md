@@ -182,6 +182,38 @@ curl http://127.0.0.1:23420/v1/chat/completions -H 'Content-Type: application/js
        "max_tokens":200,"reasoning_effort":"none"}'
 ```
 
+#### On the LAN with an API token (2026-12-12)
+
+The unit serves `--host 0.0.0.0` and reads the token from a 0600 file
+(not from the command line — `ps` shows every process' arguments):
+
+```sh
+mkdir -p ~/.config/strata-q40 && umask 077
+printf 'STRATA_API_KEY=%s\n' "$(openssl rand -hex 32)" > ~/.config/strata-q40/env
+```
+
+`EnvironmentFile=%h/.config/strata-q40/env` + `ExecStart=… notstrata q40
+--host 0.0.0.0`. The serve enforces it: a request without the header gets
+**401 `missing or wrong API key`** ✓.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" http://192.168.0.4:23420/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen4-35b-a3b-iq4_xs","messages":[{"role":"user","content":"hi"}],
+       "max_tokens":60,"reasoning_effort":"none"}'
+```
+
+**ufw is in DROP mode** (default input policy), so the LAN needs one rule
+(root):
+
+```sh
+sudo ufw allow from 192.168.0.0/24 to any port 23420 proto tcp   # the LAN
+sudo ufw allow from 100.64.0.0/10  to any port 23420 proto tcp   # the tailnet
+```
+
+Without it only this machine can reach the port (traffic to its own address
+goes through `lo`, which ufw allows).
+
 **`reasoning_effort` matters**: the serve defaults to `xhigh`, so every answer
 is spent on reasoning tokens and the content comes back empty. `none` gives a
 direct answer, `minimal`/`low` mix reasoning and content.
