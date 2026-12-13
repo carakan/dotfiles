@@ -1,0 +1,27 @@
+[Unit]
+Description=NoTensorStrata q40 — Qwen4-35B-A3B abliterated UD-IQ4_XS on the RX 6800 XT (RDNA2)
+Documentation=file:///home/carakan/Desktop/NoTensorStrata/docs/Q40.md
+After=graphical-session.target
+# The model lives on the external NTFS data disk; mount it (no root: udisks)
+# before the engine looks for it.
+RequiresMountsFor=/run/media/carakan/WDATA
+
+[Service]
+Type=simple
+WorkingDirectory=/home/carakan/Desktop/NoTensorStrata
+Environment=MODELS_ROOT=/run/media/carakan/WDATA/llm
+Environment=NOTENSOR_STATE_DIR=%h/.notensor
+ExecStartPre=/bin/sh -c 'udisksctl mount -b /dev/disk/by-uuid/0E38DDB738DD9E51 >/dev/null 2>&1 || true'
+ExecStart=/home/carakan/Desktop/NoTensorStrata/terminal/bin/notstrata q40
+# The desktop session sets RLIMIT_RTTIME (200 s of real-time CPU), which Linux
+# answers with SIGKILL and no message — the engine's own warning. Unlimited
+# here, so the serve is not killed mid-generation.
+LimitRTTIME=infinity
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=60
+# The GPU is exclusive: ComfyUI must be stopped while this runs.
+Conflicts=comfyui.service
+
+[Install]
+WantedBy=default.target

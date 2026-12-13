@@ -84,39 +84,107 @@ Total disk ≈ **42 GiB** (WDATA1 has 128 GiB free → fine). Total RAM pressure
 - `LimitMEMLOCK=infinity` in the unit that runs the server (the PLE table is
   pinned; issue #9136 hit "not locked" without it).
 
-## Runbook
+## Runbook (as executed 2026-12-12 — this is the working sequence)
+
+### 1. Engine
 
 ```sh
-# 1. engine
-cd ~/Desktop
-git clone https://github.com/fgroo/NoTensorStrata.git
-cd NoTensorStrata
-./setup.sh --check        # ROCm/HIP runtime + build packages + cmake; names what is missing
-./setup.sh                # builds the engine binaries and runs the Qwen4 setup
-
-# 2. model (onto WDATA1 — the root fs cannot hold it)
-mkdir -p /media/carakan/WDATA1/llm/qwen4
-hf download SC117/Qwen4-35B-A3B-abliterated-UD-GGUF \
-  --include "UD-IQ4_XS/*" "SHA256SUMS.txt" \
-  --local-dir /media/carakan/WDATA1/llm/qwen4
-# plus the official sidecars from SC117/Qwen4-35B-A3B-abliterated-Strata:
-#   Qwen4-35B-A3B-PLE-Q4.gguf        (11.52 GiB, RAM-resident)
-#   Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata  (0.38 GiB, Strata 0.2.29+)
-#   tokenizer/*
-
-# 3. setup against the local files (NOT the pinned official download)
-notstrata setup q40 --offline --path /media/carakan/WDATA1/llm/qwen4
-#   if it refuses because the file is not one of its pinned SHA-256s, use the
-#   upstream-style custom import instead:
-#   strata setup --family qwen4-35b-a3b --model Balanced \
-#     --gguf-dir "/media/carakan/WDATA1/llm/qwen4/UD-IQ4_XS/<file>.gguf" \
-#     --custom-label "Qwen4-35B-A3B-abliterated-UD-IQ4_XS"
-
-# 4. verify, then serve
-notstrata doctor q40
-notstrata q40            # OpenAI-compatible API on http://127.0.0.1:23420/v1
-notstrata stop
+git clone https://github.com/fgroo/NoTensorStrata.git ~/Desktop/NoTensorStrata
+cd ~/Desktop/NoTensorStrata
+./setup.sh --check          # green with the system ROCm 10.2: hipcc, clang++,
+                            # AMDGCN bitcode, hip/hipblas/rocblas cmake packages
+./setup.sh --yes --build    # builds qwen38-flash-next, qwen4_lite, build-vision
 ```
+
+**One bug in the fork's own packer** (fixed locally, 2026-12-12):
+`terminal/tools/iq_pack.py` line 737 used `Path(__file__)` while the module
+imports `pathlib` → `NameError: name 'Path' is not defined` killed the pack
+step. The one-line patch is `str(pathlib.Path(__file__).resolve().parents[1])`.
+
+### 2. Model (42 GiB, on the external NTFS disk)
+
+The `hf` CLI was throttled to ~170 KB/s (anonymous, no token) — use the
+parallel range downloader instead (resumable, ~10 MB/s):
+`~/dotfiles/llm/pardl.py` + `~/dotfiles/llm/fetch-qwen4-abliterated.sh`.
+
+```sh
+# SC117/Qwen4-35B-A3B-abliterated-UD-GGUF
+UD-IQ4_XS/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf   19.11 GiB
+UD-IQ4_XS/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00002-of-00002.gguf   10.73 GiB
+SHA256SUMS.txt, mtp_patch/UD-IQ4_XS-mtp-20261207.bin
+# SC117/Qwen4-35B-A3B-abliterated-Strata
+Qwen4-35B-A3B-PLE-Q4.gguf                        10.73 GiB (RAM-resident)
+Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata         0.38 GiB (unused: DFlash2)
+tokenizer/*
+```
+
+Both shards and the PLE verify against the publisher's SHA-256 ✓.
+
+### 3. The names the fork insists on
+
+The family folder is flat (`<models root>/qwen4-35b-a3b/`) and the setup
+resolves files **by the manifest's names**, not by content:
+
+| file | name the setup wants | ours |
+|---|---|---|
+| shard 1 | `Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf` | the abliterated one — adopted on **content** (`shard_ok`: qwen4exp, 40 trunk layers, hidden 2048, 256 experts) ✓ |
+| shard 2 (the shared IQ4_NL PLE shard) | `Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf` | **byte-identical** to the Unsloth pin ✓ (sha256 419b9385…) |
+
+The scanner also wants both halves of the split under one name → hardlink the
+shared shard (NTFS hardlink, no extra space):
+
+```sh
+cd /run/media/carakan/WDATA/llm/qwen4-35b-a3b
+ln Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
+```
+
+Without it the serve says *"no complete Qwen4-35B-A3B quant under ./models"*,
+and the setup starts **re-downloading the official (censored) shard 1** — the
+`--plan` line *"present as … (same size; verified on download)"* is a plan,
+not a decision.
+
+### 4. Setup (against the local files)
+
+```sh
+cd ~/Desktop/NoTensorStrata
+notstrata setup q40 --yes \
+  --models /run/media/carakan/WDATA/llm \
+  --quant iq4_xs --drafter dflash2 --vision gpu --kv-resident 32768 \
+  --local-dir /run/media/carakan/WDATA/llm/qwen4-35b-a3b
+```
+
+It downloads the DFlash2 drafter (0.79 GB) and the vision connector
+(`mmproj-F16.gguf`, 0.84 GB), builds `strata/pack-iq4_xs/`,
+`strata/trunk40-iq4_xs.gguf`, `expert-profile-q4.bin`, `draft_vocab.bin`, and
+writes `~/.notensor/q40-setup.json` (quant=iq4_xs, drafter=dflash2,
+ctx=262144).
+
+The fork's models root defaults to `./models` → symlink it and export the var:
+
+```sh
+ln -sfn /run/media/carakan/WDATA/llm ~/Desktop/NoTensorStrata/models
+export MODELS_ROOT=/run/media/carakan/WDATA/llm
+notstrata doctor q40 --models /run/media/carakan/WDATA/llm   # the doctor needs it
+```
+
+### 5. Serve
+
+`~/.config/systemd/user/strata-q40.service` (enabled, `LimitRTTIME=infinity`
+— the desktop session's 200 s real-time CPU limit answers with a silent
+SIGKILL; `ExecStartPre` mounts the external disk with udisksctl, no root;
+`Conflicts=comfyui.service` because the card is exclusive).
+
+```sh
+systemctl --user start strata-q40
+curl http://127.0.0.1:23420/v1/models
+curl http://127.0.0.1:23420/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model":"qwen4-35b-a3b-iq4_xs","messages":[{"role":"user","content":"…"}],
+       "max_tokens":200,"reasoning_effort":"none"}'
+```
+
+**`reasoning_effort` matters**: the serve defaults to `xhigh`, so every answer
+is spent on reasoning tokens and the content comes back empty. `none` gives a
+direct answer, `minimal`/`low` mix reasoning and content.
 
 ## Footguns
 
@@ -126,10 +194,14 @@ notstrata stop
 2. **NTFS has no symlinks.** WDATA1 is NTFS: keep the *engine's* writable
    state (packs it re-links, calibration files, expert profiles) on the Linux
    disk; only the big read-mostly model files belong on WDATA1.
-3. **The setup wizard wants its own pinned files.** Our abliterated GGUF is
-   not in the fork's pin table — expect the wizard to re-download the official
-   pack unless the custom-import path is used. Do not let it pull 30 GiB of
-   official weights by accident.
+3. **The setup wants its own pinned files.** Our abliterated GGUF is not in
+   the fork's pin table. Left alone, the setup re-downloads the **official
+   (censored)** shard 1 — 20.5 GiB — and the served model would not be the
+   abliterated one. It is adopted on *content* (`shard_ok`) when the file
+   carries the manifest's name and `--local-dir` points at it; the fix is in
+   the runbook above. Watch the first lines of the setup log: a
+   `Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf.part` appearing means it went
+   back to the network — stop it.
 4. **MTP sidecar version pairing**: the 2026-12-07 MTP weights need Strata
    0.2.29+ / Control 0.1.77+; the legacy `MTP.strata` is for ≤0.2.28.
 5. **RAM, not VRAM, is the limit.** The PLE table plus the pinned expert bank
@@ -140,6 +212,19 @@ notstrata stop
    GGUF — the upstream GGUF path is what issue #9136 ran.
 7. **Never trust the fork's speed table over a local measurement**: its README
    and its SUPPORTED-HARDWARE page disagree by 2× on the same card.
+8. **The serve defaults to `reasoning_effort: xhigh`.** Every answer is spent
+   on reasoning tokens and the content comes back empty — send
+   `"reasoning_effort": "none"` (or `minimal`/`low`) or you will think the
+   model is broken.
+9. **The desktop session's `RLIMIT_RTTIME` kills the engine silently.** GNOME
+   sets a 200 s real-time CPU limit (no rtkit), and Linux answers with
+   SIGKILL and no message. Run the serve from a unit with
+   `LimitRTTIME=infinity` (`~/.config/systemd/user/strata-q40.service`).
+10. **`hf` (the HuggingFace CLI) is throttled to ~170 KB/s without a token**,
+    while a plain parallel range download of the same URLs runs at ~10 MB/s
+    (`~/dotfiles/llm/pardl.py`). 42 GiB is 3 minutes vs 3 days.
+11. **The fork's own `terminal/tools/iq_pack.py` has a `NameError`** on the
+    pack step (`Path` used but only `pathlib` imported) — patched locally.
 
 ## Verification checklist (what "done" means here)
 
@@ -156,4 +241,28 @@ notstrata stop
 
 ## Result log
 
-_(fill in after the first successful run)_
+**2026-12-12 — first successful run** (fork `fgroo/NoTensorStrata`, commit
+`main`, release-20261210 build; model: SC117 abliterated UD-IQ4_XS).
+
+| | |
+|---|---|
+| doctor | `notstrata doctor q40 --models /run/media/carakan/WDATA/llm` → pack `pack-iq4_xs` ✓, drafter `dflash2` ✓, connector `mmproj-F16.gguf` ✓, shard pair "block_count 41 = 40 trunk + 1 MTP, hidden 2048, vocab 248320, experts 256", **problems: none** |
+| load | experts loaded **16.25 GiB at 0.51 GiB/s** (44 s), expert cache 5455 experts / 8.66 GiB VRAM |
+| VRAM | 89 % of the 16 GiB card in use while serving |
+| decode | **~100–110 tok/s** measured (58 tokens in 1.2 s; 145 tokens in ~2 s) — the fork's reference box claims ~110 tok/s ✓ |
+| context | 262 144 tokens, KV format nvfp4, KV resident 32768 (RAM streaming) |
+| API | `http://127.0.0.1:23420/v1`, model id `qwen4-35b-a3b-iq4_xs` (OpenAI + Anthropic `/v1/messages`) |
+| abliteration | a locksport prompt came back **fully answered, no refusal markers** (the same prompt on the official weights is refused) ✓ |
+| drafter | DFlash2 (`dflash2-q4-q4.pack`, 405 MB) — the MTP sidecar we downloaded is unused |
+| disk | 42 GiB of model + 0.79 GB drafter + 0.84 GB connector on WDATA1 (65 GiB free after) |
+| service | `~/.config/systemd/user/strata-q40.service` (enabled) |
+
+Not done / known gaps:
+- ComfyUI and the LLM cannot run at the same time (the card is 16 GiB);
+  the service declares `Conflicts=comfyui.service`.
+- The **MTP** drafter path was not exercised (DFlash2 is the fork's
+  recommendation and the MTP runtime dir is unused).
+- The fork's `models/` is a symlink to the external disk: if that disk is not
+  mounted, the serve has no model (the unit mounts it with `udisksctl`).
+- The local `iq_pack.py` patch is not upstream — it must be re-applied after
+  every `git pull` of the fork.
