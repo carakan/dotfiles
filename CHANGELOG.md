@@ -12,6 +12,90 @@ was reached lives here.
 
 ---
 
+## 2026-12-13
+
+### dotfiles — the `ubuntu` branch folded into the `main_ubuntu` structure
+
+- **What changed**: everything the `ubuntu` branch carried (host config, the
+  ROCm/LLM/GPU helpers, the systemd units, the docs) now lives in the
+  `packages/<topic>/` layout `main_ubuntu` uses. The flat top level (`zshrc`,
+  `tmux.conf`, `bashrc`, `vimrc.local`, `gitconfig`, `aliases`, `gpu/`, `llm/`,
+  `rocm/`, `services/`, `systemd/`, `omp/`) is gone, and `install.conf.yaml` +
+  `install-linux.yaml` are the only manifests. Merged as a real merge
+  (`git merge ubuntu` on a branch off `main_ubuntu`), so both histories stay
+  reachable and nothing had to be re-typed.
+- **Why**: the two layouts had diverged 42 vs 102 commits from the `42ac014`
+  base, so host fixes landed on one branch and never reached the other — the
+  Ubuntu box kept a 10.0-era ROCm block while the docs said 10.2.
+- **Where each Ubuntu-side thing went**: `gpu/*` → `packages/gpu/`; `llm/*` →
+  `packages/llm/`; `rocm/*` → `packages/rocm/`; `systemd/*` →
+  `packages/systemd/` (now linked from `install-linux.yaml`, which also gained
+  the `tmux-fzf-*` links); `services/tmux-fzf-*` → `bin/`;
+  `services/tmux-clip` → folded into `bin/clipcopy`, which gained its `xsel`
+  fallback and its stdin drain (a reader that exits without draining makes
+  tmux's `copy-pipe` writer die on SIGPIPE and the copy is lost silently);
+  `omp/models.yml` → `packages/omp/models.yml`; `clean.sh` → removed, it was
+  byte-identical to `bin/ubuntu_clean_rocm.sh`; `zshrc` → its Linux-only
+  content moved into `packages/sh/zshrc-linux`; `tmux.conf` → its three deltas
+  moved into `packages/tmux/tmux.conf`; `bashrc` → its linuxbrew `shellenv`
+  line moved into `packages/sh/bashrc`; `vimrc.local` → dropped,
+  `packages/vim/vimrc.local` is a strict superset; `USAGE.md` → dropped, it was
+  in the merge base, `ubuntu` never touched it, and `main_ubuntu` deleted it.
+- **Host fixes ported** (they existed only on `ubuntu`): `ROCM_VERSION`
+  10.0.0 → 10.2.0, the `python@3.13` PATH pin (aliases do not cover shebangs
+  or non-interactive children), `~/rocm-devel/env.sh` sourcing, the `HOMEBREW_*`
+  tuning, `SSH_AUTH_SOCK` for the systemd user agent (guarded on the socket
+  existing — an `SSH_AUTH_SOCK` pointing at a missing socket leaves ssh with no
+  agent), `taillog`/`taillogg`, and `tmux-battery`: `@onedark_widgets` carried
+  `#{battery_graph}`/`#{battery_percentage}` with no plugin loaded to define
+  them, so the status line rendered the placeholders. The widgets are now
+  gated on a battery actually existing (`/sys/class/power_supply/BAT*`, or
+  `pmset -g batt` reporting `InternalBattery`), because on this desktop
+  tmux-battery's scripts answer `find: …/charge_full: No such file or directory`
+  into the status line on every refresh.
+- **Deliberate supersessions**: `main_ubuntu`'s `bin/clipcopy` + the
+  `Enter`/`y`/`MouseDragEnd1Pane` binds replace `tmux-clip` and
+  `@override_copy_command`; `bin/tmux-float-toggle` + `prefix F` replace the
+  old `prefix B` float toggle; `packages/sh/fzf.zsh` replaces the `zshrc` fzf
+  block (its own `FZF_COLORS`, and it pushes `FZF_DEFAULT_OPTS` into the tmux
+  server itself); `hyoretsu/tmux-persist` replaces `tmux-resurrect`.
+- **Host state that only existed in `$HOME` is now in the repo** (AGENTS.md
+  §0b): the `comfyui.service` / `strata-q40.service` GPU-exclusivity fix
+  (`Conflicts=` in `[Unit]`, `Restart=on-failure`) was on this box only — the
+  branch copies still had `Conflicts=` under `[Service]`, where systemd
+  ignores it, so both units ran together after a reboot and hung on the GPU.
+  Same for `gh`'s `clipboard: enabled`, VS Code's
+  `security.workspace.trust.untrustedFiles`, and omp's
+  `~/.omp/agent/config.yml` (the `local-qwen4` preset for the Strata server,
+  the `minimax-code/MiniMax-M3.1-Flash:high` default this box actually runs,
+  `theme.dark`, `update.auto`). `packages/opencode/commands/` gained a
+  `.gitkeep`: the COMMON manifest links it and git does not track empty
+  directories, so a fresh clone had a link to nothing.
+- **Font**: this box had only the plain `Maple Mono NF` build; the repo's
+  documented dependency is the NFM one (`MapleMono-NFM-*` PostScript names,
+  `packages/kitty/kitty.conf`). Without it kitty fell back to Noto Sans.
+  Installed `MapleMono-NFMono-unhinted.zip` (maple-font v8.0-beta.4) into
+  `~/.local/share/fonts/MapleMono-NFM/` + `fc-cache -f`;
+  `fc-match ':postscriptname=MapleMono-NFM-Light'` resolves and kitty starts
+  clean. The ubuntu branch's `font_family Maple Mono NF` + `symbol_map` block
+  was therefore *not* kept: NFM bakes the Nerd Font icons in, so the
+  symbol_map is dead weight, and PLATFORMS.md records why the plain NF build
+  was dropped (icons 1.4-1.9x the cell width). `font_size` is main_ubuntu's
+  14.4, not the box's old 11.5.
+- **atuin**: `packages/sh/zshrc` ran `eval "$(atuin init zsh)"` unguarded and
+  atuin is not installed here, so every interactive shell printed
+  `command not found: atuin`. Guarded it like the zsh-patina line below it.
+- **Verify**: no conflict markers anywhere; every `path:` in the three
+  manifests resolves to a tracked file; every file in `git ls-tree -r ubuntu`
+  has a counterpart in the result (the only absences are the four deliberate
+  supersessions above); `./install` re-points `$HOME` at the new layout and
+  exits 0 with "All links have been set up" for both manifests; an
+  interactive zsh in a pty loads clean (`ROCM_VERSION=10.2.0`, `taillog`,
+  `SSH_AUTH_SOCK=/run/user/1000/ssh-agent.socket`); a throwaway tmux server
+  (`tmux -L migverify -f ~/.tmux.conf`) loads with
+  `@onedark_widgets "#(prefix_highlight)"` — the battery branch, because this
+  desktop has no `/sys/class/power_supply/BAT*`.
+
 ## 2026-11-26
 
 ### oh-my-zsh core + every custom plugin

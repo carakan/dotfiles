@@ -26,8 +26,9 @@ Plain Ubuntu is feature-detected, not distro-locked:
   Nerd Font icons normalised to one cell) with the icon outlines stretched
   vertically to cap height, because kitty never constrains glyph height and a
   one-cell icon is otherwise ~80% of the cap height. Install: take
-  `MapleMono-NFM-unhinted.zip` from the maple-font release, drop the .ttf files
-  into `~/.local/share/fonts/`, run `packages/fonts/nfmt-icon-scale.py <src>
+  `MapleMono-NFMono-unhinted.zip` from the maple-font release (v8.0-beta.x —
+  the stable v7.x line has no NFM asset), drop the .ttf files into
+  `~/.local/share/fonts/`, run `packages/fonts/nfmt-icon-scale.py <src>
   <dest>`, then `fc-cache -f`. No brew cask ships NFM, and the plain
   `Maple Mono NF` build draws icons 1.4-1.9x the cell width, so kitty sized
   them differently per face — that is why it is no longer used. Keep the

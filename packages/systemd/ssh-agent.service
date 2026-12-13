@@ -1,0 +1,18 @@
+[Unit]
+Description=SSH key agent
+# The single agent for this session: the shell exports SSH_AUTH_SOCK to this
+# socket (see ~/.zshrc), so `ssh-add` puts the key here and every consumer -
+# terminal, GUI apps, user services - reads the same agent.
+
+[Service]
+Type=simple
+Restart=on-failure
+Environment=SSH_AUTH_SOCK=%t/ssh-agent.socket
+# ssh-agent does not unlink an existing socket path, so a leftover file from
+# an unclean exit would make every start fail and Restart=on-failure would
+# loop. Clear it first.
+ExecStartPre=-/bin/rm -f %t/ssh-agent.socket
+ExecStart=/usr/bin/ssh-agent -D -a $SSH_AUTH_SOCK
+
+[Install]
+WantedBy=default.target

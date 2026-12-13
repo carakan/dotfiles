@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Record a pane as most-recently-used for the tmux-fzf pane picker.
+# Called from tmux hooks (after-select-pane / after-select-window) with %N.
+set -euo pipefail
+pid="${1:-}"
+[ -z "$pid" ] && exit 0
+
+MRU="${XDG_CACHE_HOME:-$HOME/.cache}/tmux-fzf-pane-mru"
+mkdir -p "$(dirname "$MRU")"
+touch "$MRU"
+
+# drop any earlier occurrence, append as newest, cap the list
+tmp="$MRU.tmp"
+grep -vxF "$pid" "$MRU" > "$tmp" || true
+printf '%s\n' "$pid" >> "$tmp"
+tail -n 40 "$tmp" > "$MRU"
+rm -f "$tmp"

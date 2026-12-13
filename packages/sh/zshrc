@@ -259,7 +259,10 @@ unset _local_dir
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 
-eval "$(atuin init zsh)"
+# atuin is not installed on every machine (it is not on this Ubuntu box), so
+# guard it exactly like the zsh-patina line below: an unguarded eval prints
+# "command not found: atuin" in every interactive shell.
+command -v atuin >/dev/null && eval "$(atuin init zsh)"
 
 # zsh-patina (syntax highlighting) — guard if binary is missing
 command -v zsh-patina >/dev/null && eval "$(zsh-patina activate)"

@@ -16,3 +16,50 @@
     ~/.local/bin/clean:
         create: true
         path: bin/ubuntu_clean_rocm.sh
+
+    # tmux-fzf pickers (the tmux.conf loads carakan/tmux-fzf; these are its
+    # menu/MRU/pane helpers). They were ~/.local/bin/tmux-fzf-* from the
+    # pre-split layout, where services/ held them.
+    ~/.local/bin/tmux-fzf-menu:
+        create: true
+        path: bin/tmux-fzf-menu
+    ~/.local/bin/tmux-fzf-mru-record:
+        create: true
+        path: bin/tmux-fzf-mru-record
+    ~/.local/bin/tmux-fzf-pane:
+        create: true
+        path: bin/tmux-fzf-pane
+
+    # ── systemd user units ──
+    # Linking is not activation: after a fresh install run
+    #   systemctl --user daemon-reload && systemctl --user enable --now <unit>
+    # The h3-swap-form-* family is the ComfyUI/kitty swap-form stack; strata-q40
+    # is the NoTensorStrata serve on :23420; comfyui is the desktop launcher.
+    ~/.config/systemd/user/ssh-agent.service:
+        create: true
+        path: packages/systemd/ssh-agent.service
+    ~/.config/systemd/user/comfyui.service:
+        create: true
+        path: packages/systemd/comfyui.service
+    ~/.config/systemd/user/strata-q40.service:
+        create: true
+        path: packages/systemd/strata-q40.service
+    ~/.config/systemd/user/h3-swap-form.service:
+        create: true
+        path: packages/systemd/h3-swap-form.service
+    ~/.config/systemd/user/h3-swap-form-noaudio.service:
+        create: true
+        path: packages/systemd/h3-swap-form-noaudio.service
+    ~/.config/systemd/user/h3-swap-form-proxy.service:
+        create: true
+        path: packages/systemd/h3-swap-form-proxy.service
+    ~/.config/systemd/user/h3-swap-form-noaudio-proxy.service:
+        create: true
+        path: packages/systemd/h3-swap-form-noaudio-proxy.service
+
+- shell:
+  # tmuxterm rebuilds the tmux-256color terminfo entry with the Smulx/Setulc
+  # undercurl sequences; packages/tmux/tmux.conf documents both mechanisms and
+  # relies on this one for terminals whose terminfo entry lacks them.
+  - chmod 755 ~/dotfiles/tmuxterm
+  - ~/dotfiles/tmuxterm

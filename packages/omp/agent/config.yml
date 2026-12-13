@@ -1,11 +1,17 @@
-setupVersion: 2
+setupVersion: 3
 modelRoles:
   commit: llama.cpp//Users/carakan/models/Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf:medium
   tiny: llama.cpp//Users/carakan/models/Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf:medium
   worker: minimax-code/MiniMax-M3
   advisor: zai/glm-5.3:high
   review: zai/glm-5.3-flash:high
-  default: zai/glm-5.3-flash:high
+  default: minimax-code/MiniMax-M3.1-Flash:high
+# The local Strata server (the abliterated Qwen4-35B-A3B on the RX 6800 XT).
+# Switch to it with:  omp --preset=local-qwen4
+modelPresets:
+  local-qwen4:
+    modelRoles:
+      default: qwen4-local/qwen4-35b-a3b-iq4_xs
 skills:
   includeSkills:
     - tdd-workflow
@@ -62,3 +68,7 @@ display:
   showTokenUsage: true
 composer:
   shape: box
+theme:
+  dark: titanium
+update:
+  auto: true

@@ -1,2 +1,6 @@
 
 [ -x "$(command -v fzf)" ] && eval "$(fzf --bash)"
+
+# linuxbrew, if present. The line this replaces pointed at /bin/brew (a macOS
+# path) and printed an error in every interactive bash on this host.
+[ -x /home/linuxbrew/.linuxbrew/bin/brew ] && eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"

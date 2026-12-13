@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# tmux-fzf main menu wrapper for this machine.
+#
+# Adds, on top of the stock plugin behaviour:
+#  * adaptive layout — narrow clients (kitty window, phone via Termius) get a
+#    near-fullscreen picker with no preview; wide clients keep the 60%x60%
+#    desktop layout from tmux.conf.
+#  * quick jump — ctrl-1..ctrl-7 jump straight into session / window / pane /
+#    command / keybinding / clipboard / process without moving the cursor.
+#    TMUX_FZF_ORDER pins copy-mode LAST so the positions stay stable whether
+#    or not copy-mode is in the list.
+#
+# Called from tmux.conf with:
+#   TMUX_CLIENT_WIDTH='#{client_width}' TMUX_FZF_CLIENT='#{client_tty}'
+set -euo pipefail
+
+PLUGIN_DIR="$HOME/.tmux/plugins/tmux-fzf"
+COLOR='fg:#FEF9E1,bg:#282828,hl:#a9b665,fg+:#FEF9E1,bg+:#282828,hl+:#a9b665,pointer:#d4be98,preview-bg:#202020,gutter:#282828,info:#a9b665,query:#d4be98'
+
+if [ "${TMUX_CLIENT_WIDTH:-0}" -lt 140 ]; then
+    export TMUX_FZF_PREVIEW=0
+    export TMUX_FZF_OPTIONS="-p -w 96% -h 88% -m --layout=reverse --border=rounded --border-label=' fzf ' --border-label-pos=3 --separator='─' --info=inline --padding='1,0,0,0' --color=$COLOR"
+fi
+
+export TMUX_FZF_ORDER='session|window|pane|command|keybinding|clipboard|process|copy-mode'
+
+# Quick jump — pressing <n> accepts the nth action directly. Digits, not
+# ctrl-<n>: fzf 0.74 rejects ctrl-digit key names ("unsupported key"), and the
+# main menu is a fixed list of action names, so typing digits as a query has
+# nothing to filter. '='-form and no spaces: main.sh passes $TMUX_FZF_OPTIONS
+# unquoted (no eval), so each token must be a single self-contained argument.
+JUMPS=''
+for i in 1 2 3 4 5 6 7; do
+    JUMPS="$JUMPS --bind=$i:pos($i)+accept"
+done
+export TMUX_FZF_OPTIONS="${TMUX_FZF_OPTIONS:-$TMUX_FZF_BASE_OPTIONS}$JUMPS"
+
+exec "$PLUGIN_DIR/main.sh"

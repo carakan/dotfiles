@@ -1,7 +1,13 @@
 #!/bin/sh
 # clipcopy — platform-agnostic clipboard sink for tmux/fzf bindings.
-# Reads stdin and writes to: pbcopy (Darwin) / wl-copy (Wayland, Linux) /
-# xclip -selection clipboard (X11, fallback). Silent no-op when nothing matches.
+# Reads stdin and writes to: pbcopy (Darwin) / wl-copy (Wayland) /
+# xclip -selection clipboard (X11) / xsel --clipboard (X11 last resort).
+#
+# When nothing matches, stdin is drained and the exit status is 0: tmux runs
+# copy-pipe through sh, and a reader that leaves without draining makes the
+# writer die on SIGPIPE, which used to swallow the copy silently. With
+# set-clipboard on, tmux still reaches the terminal over OSC 52 either way.
+# (xsel is the fallback services/tmux-clip carried; that helper is gone.)
 
 if [ "$(uname -s)" = "Darwin" ]; then
   exec pbcopy
@@ -9,5 +15,8 @@ elif command -v wl-copy >/dev/null 2>&1; then
   exec wl-copy
 elif command -v xclip >/dev/null 2>&1; then
   exec xclip -selection clipboard
+elif command -v xsel >/dev/null 2>&1; then
+  exec xsel --clipboard --input
 fi
+cat >/dev/null
 exit 0

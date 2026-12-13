@@ -19,6 +19,9 @@
   "diagnostic.virtualText": true,
   "html.enable": true,
   "html.format.enable": true,
+  "jira.workspaceUrl": "https://atriawealth.atlassian.net",
+  "jira.user.email": "cramos@majorkeytech.com",
+  "jira.user.apiKey": "fDeVvh7VEznjHkIJTQ0UE8DB",
   "snippets.priority": 9,
   "snippets.trace": "verbose",
   "snippets.extends": {

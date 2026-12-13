@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# tmux-fzf pane picker — MRU (most-recently-used) ordering.
+#
+# Replaces tmux-fzf's `pane.sh switch` for the prefix+Tab binding: same popup,
+# same preview, same switch semantics (client-pinned, zoom preserved), but the
+# pane list is ordered with the most recently used pane first, then the rest in
+# natural tmux order — so cycling reads like Alt-Tab.
+#
+# Recency is keyed by pane_id (%N): session:window.pane indices shift when
+# windows close and would make stale entries point at the wrong pane. Entries
+# for dead panes are pruned on every use.
+#
+# List lines keep the plugin's "S:W.P: label" shape — scripts/.preview strips
+# at the first ": " and captures that target.
+#
+# Env from tmux.conf:
+#   TMUX_CLIENT_WIDTH='#{client_width}'  — adaptive layout (compact < 140 cols)
+#   TMUX_FZF_CLIENT='#{client_tty}'      — pins switch-client to the presser
+set -euo pipefail
+
+PLUGIN_DIR="$HOME/.tmux/plugins/tmux-fzf"
+# .envs reads these unguarded; default them before sourcing (we run set -u).
+export TMUX_FZF_CLIENT="${TMUX_FZF_CLIENT:-}"
+export TMUX_FZF_OPTIONS="${TMUX_FZF_OPTIONS:-}"
+source "$PLUGIN_DIR/scripts/.envs"   # TMUX_FZF_BIN, preview opts, client arg
+
+COLOR='fg:#FEF9E1,bg:#282828,hl:#a9b665,fg+:#FEF9E1,bg+:#282828,hl+:#a9b665,pointer:#d4be98,preview-bg:#202020,gutter:#282828,info:#a9b665,query:#d4be98'
+if [ "${TMUX_CLIENT_WIDTH:-0}" -lt 140 ]; then
+    export TMUX_FZF_PREVIEW=0
+    export TMUX_FZF_OPTIONS="-p -w 96% -h 88% -m --layout=reverse --border=rounded --border-label=' pane ' --border-label-pos=3 --separator='─' --info=inline --padding='1,0,0,0' --color=$COLOR"
+fi
+
+export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-} --header='Select a pane (MRU order).'"
+
+MRU="${XDG_CACHE_HOME:-$HOME/.cache}/tmux-fzf-pane-mru"
+mkdir -p "$(dirname "$MRU")"
+touch "$MRU"
+
+SEP=$'\x1f'
+if [[ -z "$TMUX_FZF_PANE_FORMAT" ]]; then
+    FMT="[#{window_name}:#{pane_title}] #{pane_current_command}  [#{pane_width}x#{pane_height}] [history #{history_size}/#{history_limit}, #{pane_bytes} bytes] #{?pane_active,[active],[inactive]}#{?#{&&:#{pane_active},#{window_zoomed_flag}},[zoomed],}"
+else
+    FMT="$TMUX_FZF_PANE_FORMAT"
+fi
+
+current_pane=$(tmux display-message -p $TMUX_FZF_CLIENT_ARG '#{pane_id}')
+panes=$(tmux list-panes -a -F "#{pane_id}${SEP}#S:#{window_index}.#{pane_index}${SEP}${FMT}")
+
+# TMUX_FZF_MRU=0 (server env, toggled with `tmux set-environment -g
+# TMUX_FZF_MRU 0`) restores stock index order; recording keeps running but
+# costs nothing.
+if [[ "${TMUX_FZF_MRU:-1}" == "0" ]]; then
+    ordered=$(printf '%s\n' "$panes" | python3 -c '
+import sys
+sep = "\x1f"
+switch_current, current = sys.argv[1], sys.argv[2]
+for line in sys.stdin.read().splitlines():
+    if not line or sep not in line:
+        continue
+    pid, ref, label = line.split(sep, 2)
+    if switch_current != "1" and pid == current:
+        continue
+    print(f"{ref}: {label}")
+' "${TMUX_FZF_SWITCH_CURRENT:-0}" "$current_pane")
+else
+    ordered=$(printf '%s\n' "$panes" | python3 -c '
+import sys
+mru_path, current, switch_current = sys.argv[1], sys.argv[2], sys.argv[3]
+sep = "\x1f"
+entries, order = {}, []
+for line in sys.stdin.read().splitlines():
+    if not line or sep not in line:
+        continue
+    pid, ref, label = line.split(sep, 2)
+    entries[pid] = (ref, label)
+    order.append(pid)
+recency = []
+# MRU file is chronological (newest appended last) -> read reversed so the
+# most recently used pane lands at the top of the picker.
+for pid in reversed(open(mru_path).read().splitlines()):
+    pid = pid.strip()
+    if pid and pid in entries and pid not in recency:
+        recency.append(pid)
+if switch_current != "1":
+    recency = [p for p in recency if p != current]
+    order = [p for p in order if p != current]
+for pid in recency + [p for p in order if p not in recency]:
+    ref, label = entries[pid]
+    print(f"{ref}: {label}")
+' "$MRU" "$current_pane" "${TMUX_FZF_SWITCH_CURRENT:-0}")
+fi
+
+if [[ "${TMUX_FZF_DRYRUN:-0}" == "1" ]]; then
+    printf '%s\n' "$ordered"
+    exit 0
+fi
+
+# prune recency entries of panes that no longer exist, newest-last kept unique
+python3 -c '
+import sys, subprocess
+path = sys.argv[1]
+raw = subprocess.run(["tmux", "list-panes", "-a", "-F", "#{pane_id}\x1f"],
+                     capture_output=True, text=True).stdout
+live = {l.split("\x1f")[0] for l in raw.splitlines() if l}
+seen = []
+for pid in reversed(open(path).read().splitlines()):
+    pid = pid.strip()
+    if pid in live and pid not in seen:
+        seen.append(pid)
+seen.reverse()
+open(path, "w").write("\n".join(seen) + ("\n" if seen else ""))
+' "$MRU"
+
+target=$(printf '%s\n[cancel]' "$ordered" | eval "$TMUX_FZF_BIN $TMUX_FZF_OPTIONS $TMUX_FZF_PREVIEW_OPTIONS")
+if [[ "$target" == "[cancel]" || -z "$target" ]]; then
+    exit 0
+fi
+
+ref=$(echo "$target" | sed 's/: .*$//')          # S:W.P, what the user picked
+session=${ref%%:*}
+pane_id=$(tmux list-panes -a -F '#S:#{window_index}.#{pane_index} #{pane_id}' | awk -v r="$ref" '$1 == r {print $2}')
+if [[ -z "$pane_id" ]]; then
+    echo "tmux-fzf-pane: pane for '$ref' vanished" >&2
+    exit 1
+fi
+
+# record the pick (most recent last) before switching
+printf '%s\n' "$pane_id" >> "$MRU"
+tac "$MRU" | awk '!seen[$0]++' | tac > "$MRU.tmp"
+mv "$MRU.tmp" "$MRU"
+
+zoom_active=$(tmux display-message -p $TMUX_FZF_CLIENT_ARG '#{window_zoomed_flag}')
+tmux switch-client $TMUX_FZF_CLIENT_ARG -t "$session"
+tmux select-window -t "$session:${ref#*:}"
+if [[ "$zoom_active" == "1" ]]; then
+    target_win="${ref%%.*}"
+    target_zoomed=$(tmux display-message -p $TMUX_FZF_CLIENT_ARG -t "$session:$target_win" '#{window_zoomed_flag}')
+    if [[ "$target_zoomed" == "0" ]]; then
+        tmux resize-pane -Z -t "$pane_id"
+    fi
+fi
+tmux select-pane -t "$pane_id"

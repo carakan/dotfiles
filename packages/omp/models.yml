@@ -1,0 +1,24 @@
+# Custom model providers for omp — the local Strata q40 server.
+#
+# The model is the SC117 *abliterated* Qwen4-35B-A3B (UD-IQ4_XS) served by
+# NoTensorStrata on this box:
+#   unit:  ~/.config/systemd/user/strata-q40.service  (--host 0.0.0.0)
+#   API:   http://127.0.0.1:23420/v1  (LAN: http://192.168.0.4:23420/v1)
+#   token: ~/.config/strata-q40/env  (STRATA_API_KEY, 0600)
+#
+# The token below is that one — regenerate it with:
+#   printf 'STRATA_API_KEY=%s\n' "$(openssl rand -hex 32)" \
+#     > ~/.config/strata-q40/env && chmod 600 ~/.config/strata-q40/env
+# and restart the unit.
+providers:
+  qwen4-local:
+    baseUrl: http://127.0.0.1:23420/v1
+    apiKey: 6aabdc781f3c90fb9b095225b4bf2190fc6f6826c9816180d150120a6a5497cc
+    api: openai-completions
+    models:
+      - id: qwen4-35b-a3b-iq4_xs
+        name: Qwen4-35B-A3B abliterated (local, UD-IQ4_XS)
+        kind: chat
+        contextWindow: 262144
+        maxTokens: 32768
+        reasoning: true

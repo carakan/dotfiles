@@ -1,0 +1,32 @@
+[Unit]
+Description=ComfyUI (ROCm) for the H3 character-swap workflow
+After=graphical-session.target
+StartLimitIntervalSec=0
+# The GPU is exclusive: starting ComfyUI stops the LLM (the conflict the other
+# way round). The LLM's own unit declares the same conflict for the other
+# direction, so the two can never hold the 16 GiB card at the same time.
+Conflicts=strata-q40.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Desktop/ComfyUI
+ExecStart=/bin/bash runme.sh
+# on-failure, not always: a stop that systemd ordered (the conflict above) is
+# clean, and Restart=always would bring ComfyUI back 8 s later to fight the LLM.
+Restart=on-failure
+RestartSec=8
+
+# The 32B Qwen3-VL text encoder runs on the CPU when it does not fit in VRAM.
+# Left unbounded it takes all 20 logical CPUs and the desktop stops responding.
+# 8 threads matches OMP_NUM_THREADS in runme.sh and leaves the rest for the
+# session, so a long encode cannot wedge the machine.
+CPUQuota=800%
+Nice=5
+
+# Trip this before the kernel OOM killer can take out something else; systemd
+# restarts ComfyUI instead.
+MemoryMax=48G
+OOMPolicy=stop
+
+[Install]
+WantedBy=default.target

@@ -12,9 +12,31 @@ typeset -U path; export PATH
 # linuxbrew, if present (Ubuntu pattern from the old ubuntu branches)
 if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
   eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+  export HOMEBREW_INSTALL_FROM_API=1
+  export HOMEBREW_AUTO_UPDATE_SECS=600000
+  export HOMEBREW_DISPLAY_INSTALL_TIMES=1
+  export HOMEBREW_BAT=1
+fi
+
+# Shared ssh-agent: the systemd user service (packages/systemd/ssh-agent.service)
+# owns one agent and one socket per boot, so `ssh-add` once and every shell
+# reuses it. Guarded on the socket existing: an SSH_AUTH_SOCK pointing at a
+# missing socket leaves ssh with no agent at all.
+if [[ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ssh-agent.socket" ]]; then
+  export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ssh-agent.socket"
 fi
 
 export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"
+
+# Python: pin python/python3/pip/pip3 to Homebrew python@3.13 (3.13.14).
+# Brew's unversioned `python3` follows the newest python@ keg (3.14), so put
+# python@3.13's unversioned shims first on PATH. Covers shebang scripts and
+# non-interactive children too (aliases would not). The opt/ path is stable
+# across brew upgrades; if the keg is ever removed, PATH falls through.
+export PATH="/home/linuxbrew/.linuxbrew/opt/python@3.13/libexec/bin:$PATH"
+
+# yarn global bins (the host keeps yarn-installed CLIs here)
+export PATH="$HOME/.yarn/bin:$HOME/.config/yarn/global/node_modules/.bin:$PATH"
 
 # Omarchy note: see PLATFORMS.md before adding anything that competes with
 # omarchy-owned config (kitty/tmux/bashrc/hypr/waybar).
@@ -28,7 +50,7 @@ if [[ -d /opt/rocm ]]; then
 
   export HIP_VISIBLE_DEVICES=0
   export GFX_ARCH=gfx1030
-  export ROCM_VERSION=10.0.0
+  export ROCM_VERSION=10.2.0
 
   # HIP_VISIBLE_DEVICES=0 (set above) selects the 6800 XT; do NOT set it to $(hipconfig -R):
   # that returns a filesystem path, and an empty/invalid value hides ALL GPUs from PyTorch
@@ -47,3 +69,12 @@ if [[ -d /opt/rocm ]]; then
   export ROCM_HOME=/opt/rocm
   export LD_LIBRARY_PATH=/opt/rocm/lib
 fi
+
+# cupy/hipcc builds need the SDK's device library; ~/rocm-devel is the hardlink
+# copy of the venv's _rocm_sdk_devel (docs/ubuntu/cupy-rocm.md). Guarded: the
+# path is empty between a purge and a reinstall.
+[ -f "$HOME/rocm-devel/env.sh" ] && source "$HOME/rocm-devel/env.sh"
+
+# ComfyUI session log — the runbook's tail targets.
+alias taillog='tail -F ~/Desktop/ComfyUI/logs/comfy_latest.log'
+alias taillogg='tail -F ~/Desktop/ComfyUI/logs/comfy_latest.log | grep --line-buffered -aE "Prompt executed|it/s|[Ee]rror"'

@@ -1,4 +1,5 @@
 {
+  "security.workspace.trust.untrustedFiles": "open",
   "window.zoomLevel": 1,
   "editor.fontSize": 13,
   "editor.fontFamily": "VictorMono-Medium",

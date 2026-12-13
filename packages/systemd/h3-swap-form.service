@@ -1,0 +1,13 @@
+[Unit]
+Description=H3 character-swap form (upstream for h3-swap-form-proxy)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Desktop/training/StableDifussion/linux-rocm
+ExecStart=%h/Desktop/ComfyUI/venv/bin/python h3_swap_form.py --port 8190
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
