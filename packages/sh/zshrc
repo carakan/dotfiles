@@ -14,23 +14,15 @@ export ZSH_DISABLE_COMPFIX=true
 if [[ -o interactive && -t 0 && -n "$SSH_CONNECTION" && -z "$TMUX" \
       && -z "$TMUX_AUTO_ATTACH_OFF" ]] && (( $+commands[tmux] )); then
   sess="${TMUX_AUTO_SESSION:-main}"
-  # DO NOT MODIFY — FROZEN 2026-11-10, user-confirmed working. This block plus
-  # the desktop reset below is the phone-scrolling fix (Termius gets the
-  # alternate screen via per-client clear-on-attach). Breaking it re-creates
-  # the "ascii garbage on every resize" bug. Change only on explicit request.
-  # Phone clients get the alternate screen: clear-on-attach is a server option
-  # read at THIS client's attach (tty_start_tty), so setting it here — before
-  # the exec — scopes the choice to the phone without touching kitty's
-  # primary-screen behaviour below. Alt screen keeps tmux out of the primary
-  # buffer, so Termius's own client-side scrollbar stops tracking tmux's
-  # redraw frames ("ascii garbage on every resize") and swipes reach tmux
-  # copy-mode history via mouse events instead. The session is created
-  # detached first so a phone-started server also picks this up: a bare
-  # `tmux set` cannot start a server, and tmux.conf defaults the option to
-  # off at server start. On a pre-3.8 server the set errors silently; that
-  # server ignores clear-on-attach entirely, so nothing to scope anyway.
+  # 2026-12-13 (explicit user request): the clear-on-attach phone fix is now
+  # macOS-ONLY. It fixed the "ascii garbage on every resize" error that only
+  # ever reproduced on macOS; on Ubuntu the alternate screen left Termius with
+  # nothing in its own scrollback, i.e. no scrolling at all. Linux SSH logins
+  # therefore keep the plain primary screen: Termius scrolls its own buffer and
+  # tmux's mouse-on copy-mode is the in-pane scroll path. The session is still
+  # created detached first so a phone-started server lands in the right place.
   tmux has-session -t "$sess" 2>/dev/null || tmux new-session -d -s "$sess"
-  tmux set -s clear-on-attach on 2>/dev/null
+  [[ "$(uname -s)" == "Darwin" ]] && tmux set -s clear-on-attach on 2>/dev/null
   exec tmux attach-session -d -t "$sess"
 fi
 
