@@ -9,8 +9,32 @@
     ~/.tmux.conf: packages/tmux/tmux.conf
 
     # ── vim era (master's curated vimrc.local is cross-platform-safe) ──
+    # The legacy nvim chain is ~/.vimrc → ~/.supra-vim/.vimrc (spf13 fork,
+    # installed by the supra-vim bootstrap, README "Install supra-vim"); these
+    # three *.local files are its user layer. before.local was missing here
+    # (install-darwin.yaml always had it), so the spf13 .vimrc.before found no
+    # local file and nvim booted without the rtp/termguicolors/provider setup.
+    ~/.vimrc.before.local: packages/vim/vimrc.before.local
     ~/.vimrc.local: packages/vim/vimrc.local
     ~/.vimrc.bundles.local: packages/vim/vimrc.bundles.local
+
+    # ── nvim legacy chain discovery ──
+    # nvim 0.13 does NOT fall back to ~/.vimrc when ~/.config/nvim is absent —
+    # it boots config-less. install-darwin.yaml has always carried these two;
+    # Linux was missing them, which is why nvim "didn't load".
+    ~/.config/nvim:
+        create: true
+        path: ~/.vim
+    ~/.config/nvim/init.vim: ~/.vimrc
+
+    # The repo's vim/lua files hardcode ~/.dotfiles (the macOS checkout layout,
+    # see AGENTS.md §3); this machine keeps the repo at ~/dotfiles, so every
+    # hardcoded path (vimrc.local's dofile of legacy-lua-extracted.lua, the
+    # fzf-lua.lua dofile) resolves through this symlink instead of editing the
+    # shared configs to a Linux-only path.
+    ~/.dotfiles:
+        create: true
+        path: ~/dotfiles
 
     # ── bin scripts (clean is apt/linux-specific; clipcopy is in COMMON) ──
     ~/.local/bin/clean:

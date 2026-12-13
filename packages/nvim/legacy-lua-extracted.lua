@@ -525,36 +525,40 @@ require('ccc').setup({
 --       },
 --    }})
 -- end
+-- nvim-scrollbar v2 (the dein pin is refactor/v2; v2 rejects v1 option names
+-- outright). Mapped per CHANGELOG 2026-11-16: handlers -> providers (cursor/
+-- diagnostic/search/marks default on, so only gitsigns is named; ale stays
+-- off), handle -> scrollbar.thumb with color -> highlight.bg, marks.<T>.color
+-- -> marks.<T>.highlight.fg, folds=1000 -> unit="screenline", show/max_lines
+-- moved inside the scrollbar block; show_in_active_only=false is v2's
+-- visibility="all" default and is dropped.
 require('scrollbar').setup({
-  show = true,
-  show_in_active_only = false,
   set_highlights = true,
-  folds = 1000, -- handle folds, set to number to disable folds if no. of lines in buffer exceeds this
-  max_lines = false, -- disables if no. of lines in buffer exceeds this
-  handle = {
-    text = " ",
-    color = '#6f6f6f',
-    cterm = nil,
-    hide_if_all_visible = true, -- Hides handle if all lines are visible
-    blend = 40,
-  },
-  handlers = {
-    diagnostic = true,
-    search = true, -- Requires hlslens to be loaded
+  providers = {
     gitsigns = true, -- Requires gitsigns.nvim
-    ale = false, -- Requires ALE
   },
   marks = {
-    Cursor = { color = '#afafaf', text = '◂', priority = 3 },
-    Search = { color = '#0095CB', text = { "-", "=" } },
-    Error = { color = '#FF5D4F', text = { "-", "=" } },
-    Warn = { color = '#FABD2F', text = { "-", "=" } },
-    Info = { color = '#458599', text = { "-", "=" } },
-    Hint = { color = '#689D6A', text = { "-", "=" } },
-    Misc = { color = '#B16286', text = { "-", "=" } },
-    GitAdd = { color = '#a4d2a2', text = '┃' },
-    GitChange = { color = '#5b1f5b', text = '┃' },
-    GitDelete = { color = '#ff8378', text = '┃' },
+    Cursor = { highlight = { fg = '#afafaf' }, text = '◂', priority = 3 },
+    Search = { highlight = { fg = '#0095CB' }, text = { "-", "=" } },
+    Error = { highlight = { fg = '#FF5D4F' }, text = { "-", "=" } },
+    Warn = { highlight = { fg = '#FABD2F' }, text = { "-", "=" } },
+    Info = { highlight = { fg = '#458599' }, text = { "-", "=" } },
+    Hint = { highlight = { fg = '#689D6A' }, text = { "-", "=" } },
+    Misc = { highlight = { fg = '#B16286' }, text = { "-", "=" } },
+    GitAdd = { highlight = { fg = '#a4d2a2' }, text = '┃' },
+    GitChange = { highlight = { fg = '#5b1f5b' }, text = '┃' },
+    GitDelete = { highlight = { fg = '#ff8378' }, text = '┃' },
+  },
+  scrollbar = {
+    show = true,
+    max_lines = false, -- disables if no. of lines in buffer exceeds this
+    unit = "screenline", -- v2 replacement for folds=1000 (no line limit)
+    thumb = {
+      text = " ",
+      highlight = { bg = '#6f6f6f' },
+      hide_if_all_visible = true, -- Hides thumb if all lines are visible
+      blend = 40,
+    },
   },
 })
 require("gitlinker").setup({});

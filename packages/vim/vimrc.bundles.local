@@ -10,7 +10,14 @@ call dein#add('RRethy/vim-hexokinase', {'build': 'make hexokinase'})
 " directive handler calls vim.treesitter.get_node_text() on the new-style node
 " (a plain table), while nvim's get_range() still calls node:range() ->
 " "attempt to call method 'range' (a nil value)" on every markdown parse.
-call dein#add('nvim-treesitter/nvim-treesitter', {'rev': 'main', 'do': ':TSUpdate'})
+" Pinned to 310f0925 (2025-05-12) — the last main commit BEFORE 692b051b
+" "feat!: drop modules, general refactor and cleanup", which deleted
+" lua/nvim-treesitter/configs.lua. legacy-lua-extracted.lua:342 still does
+" require('nvim-treesitter.configs'), and on a fresh clone of moving `main`
+" that require aborts the whole lua block (400 lines of plugin setup skipped).
+" Revisit when the legacy lua moves to the new treesitter API
+" (packages/nvim/MIGRATION.md phase 3).
+call dein#add('nvim-treesitter/nvim-treesitter', {'rev': '310f0925', 'do': ':TSUpdate'})
 " call dein#add('nvim-treesitter/playground')  " REMOVED 2026-09-04 — archived upstream; module disabled (crash source); :Inspect covers it
 " call dein#add('arthurxavierx/vim-caser') " DELETED 11 Julio
 call dein#add('carakan/new-railscasts-theme')

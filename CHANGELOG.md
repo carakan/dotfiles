@@ -14,6 +14,45 @@ was reached lives here.
 
 ## 2026-12-13
 
+### nvim — the legacy chain restored (user: "flip back to legacy")
+
+- **What changed**: neovim booted config-less on this box. The legacy chain
+  (`~/.config/nvim/init.vim` → `~/.vimrc` → `~/.supra-vim/.vimrc` →
+  `.vimrc.{before,bundles,local}.local` → `legacy-lua-extracted.lua`) was
+  broken three ways:
+  1. `install-linux.yaml` never linked `~/.vimrc.before.local`, `~/.config/nvim`
+     or `~/.config/nvim/init.vim` (install-darwin.yaml always had them), and
+     nvim 0.13 does **not** fall back to `~/.vimrc` when `~/.config/nvim` is
+     absent — it boots with no config at all. Both links added.
+  2. `~/.supra-vim` (the spf13 fork) and `~/.vim` (the dein bundle tree) did
+     not exist here. Installed via the documented bootstrap (README
+     "Install supra-vim"); `vim` is a hard prerequisite of that bootstrap and
+     is now a brew formula. `~/.dotfiles` → `~/dotfiles` added to the manifest:
+     the repo's vim/lua files hardcode the macOS `~/.dotfiles` checkout path
+     (vimrc.local's `dofile` of legacy-lua-extracted.lua and the fzf-lua
+     dofile), and this box keeps the repo at `~/dotfiles`.
+  3. Two fresh-install version mismatches against the legacy config:
+     - **nvim-treesitter**: `rev: main` no longer carries
+       `lua/nvim-treesitter/configs.lua` (deleted by 692b051b "feat!: drop
+       modules"), so `require('nvim-treesitter.configs')` at
+       legacy-lua-extracted.lua:342 aborted the entire lua block — 400 lines
+       of plugin setup skipped. Pinned to 310f0925, the last main commit
+       before that refactor; revisit when the legacy lua moves to the new
+       treesitter API (MIGRATION.md phase 3).
+     - **nvim-scrollbar**: pinned `refactor/v2`, which rejects the v1 option
+       names the dormant block still used (`max_lines` et al). Rewritten to v2
+       per the 2026-11-16 mapping: handlers→providers, handle→scrollbar.thumb
+       with color→highlight.bg, marks `<T>`.color→highlight.fg, folds→
+       `unit="screenline"`, show/max_lines moved inside the scrollbar block.
+- **How to verify**: `nvim --headless '+qa'` exits 0 with no `E` errors
+  (colorscheme resolves, the lua block runs to completion); `./install` rc 0.
+- **Known remaining**: coc.nvim prints "node is not executable" on every
+  start — `vimrc.before.local` hardcodes the macOS asdf node path
+  (`~/.asdf/installs/nodejs/22.23.0/bin/node`); this box has node only via
+  linuxbrew (v26) and no asdf nodejs, and coc.nvim additionally needs its
+  `npm ci` build. Left as-is for now; the fix is making those provider paths
+  cross-platform.
+
 ### dotfiles — the `ubuntu` branch folded into the `main_ubuntu` structure
 
 - **What changed**: everything the `ubuntu` branch carried (host config, the
