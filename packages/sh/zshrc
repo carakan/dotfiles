@@ -106,6 +106,11 @@ export ZSH_TMUX_FIXTERM=false
 if [[ -z "$KITTY_WINDOW_ID" && -z "$TMUX" ]]; then
   export TERM="tmux-256color"
 fi
+# A dumb or empty TERM makes the tmux client fail with "open terminal failed:
+# terminal does not support clear", which silently drops the omz autostart to a
+# plain shell (reproduced: TERM=dumb -> "no sessions" + that error, no server).
+# Something usable, always.
+[[ -z "$TERM" || "$TERM" == "dumb" ]] && export TERM="xterm-256color"
 # export TERM="xterm-kitty"
 
 # Uncomment the following line to use case-sensitive completion.

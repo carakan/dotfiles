@@ -91,6 +91,15 @@ was reached lives here.
   the zsh-patina line below it *and* installed atuin 18.28.0 here
   (`brew install atuin`, bottled), so the guard passes and shell history search
   works.
+- **tmux autostart** (user report: a new zsh shell did not pick tmux up): the
+  omz tmux plugin's autostart dies silently whenever the inherited `TERM` is
+  `dumb` or empty — tmux's client answers `open terminal failed: terminal does
+  not support clear` and the shell stays plain. `packages/sh/zshrc` now
+  normalises a dumb/empty `TERM` to `xterm-256color`, so the autostart always
+  has a terminal it can use. On this box the tmux server was also down and
+  `tmux-persist`, `tmux-fingers` and `tmux-fuzzback` were absent from
+  `~/.tmux/plugins/` (tpm never installed them), so a dead server took every
+  session with it; installing them restores session persistence.
 - **Verify**: no conflict markers anywhere; every `path:` in the three
   manifests resolves to a tracked file; every file in `git ls-tree -r ubuntu`
   has a counterpart in the result (the only absences are the four deliberate
