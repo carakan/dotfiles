@@ -3,7 +3,7 @@
   "mcpServers": {
     "fff-mcp": {
       "type": "stdio",
-      "command": "/usr/local/bin/fff-mcp"
+      "command": "fff-mcp"
     }
   }
 }
