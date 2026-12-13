@@ -47,6 +47,31 @@ packages), Python 3.13
    kernel arguments`. Fix: rename the three quoted keys (see the aiter patch
    list below). Upstream aiter has restructured that file, so patching locally
    is the cheap path.
+7. **triton 3.9 dropped RDNA2 entirely** — this is the big one. Its AMD
+   backend rejects the target: `error: unsupported target: 'gfx1030'`. triton
+   3.8 (the ROCm 10.1 wheel) still had gfx1030, which is why the 10.1 stack
+   worked and the 10.2 stack does not. Anything that JIT-compiles a triton
+   kernel dies, and torch 2.14 routes several ops through triton-backed
+   "native" kernels:
+   - `torch/_native/ops/bmm_outer_product` — any **3D batched matmul**
+     (`inv_freq @ position_ids` in ComfyUI's Qwen/llama text encoder) →
+     *every* workflow dies on the first CLIP encode.
+   - `foreach_mm`, `norm`, `scatter_add`, `sum`, `topk`.
+   - the flash-SDPA backend (`torch.nn.functional.scaled_dot_product_attention`
+     on ROCm) and aiter's `flash_attn_triton_amd` kernels (aiter catches the
+     failure and falls back to SDPA with a warning).
+   Fix (no triton downgrade needed, keeps the coherent 10.2 stack): torch
+   ships the switch — deregister the triton DSL before the app starts, so the
+   aten/cutlass kernels are used again:
+   ```python
+   import torch
+   from torch._native import triton_utils
+   triton_utils.deregister_op_overrides()   # aten/cutlass instead of triton
+   torch.backends.cuda.enable_flash_sdp(False)
+   ```
+   ComfyUI does this in `runme.sh` (see the ComfyUI runtime doc). Cost: the
+   triton-native fast paths are gone — on RDNA2 that is no loss, the docs
+   already say SDPA/AOTriton is 4–6x slower than the plain path here.
 
 ---
 
