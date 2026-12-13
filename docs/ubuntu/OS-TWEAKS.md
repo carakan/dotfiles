@@ -5,6 +5,11 @@ Kept here so a fresh machine can be re-tweaked in minutes.
 
 ## Linux (Ubuntu 24.04)
 
+> Desktop-level "best settings" (gsettings/dconf) are a separate, runnable
+> baseline: `packages/linux/linux.sh`, the Linux counterpart of
+> `packages/macos/macos.sh`. Run `bash packages/linux/linux.sh`. This file keeps
+> only the system-level tweaks that live outside dconf.
+
 ### Process/thread limit — `fork: Resource temporarily unavailable`
 
 **Symptom:** tools that spawn many short-lived processes (e.g. hundreds of `uname`
