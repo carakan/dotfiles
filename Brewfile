@@ -157,6 +157,12 @@ brew "python@3.14"
 brew "redis", restart_service: :changed
 # Safe, concurrent, practical language
 brew "rust"
+# Rust toolchain manager: components, targets, extra toolchains. Canonical rust
+# entrypoint on macOS (AGENTS.md §1); on Linux it is wired to the brew rust keg
+# as the "system" toolchain (rustup toolchain link system + rustup default).
+brew "rustup"
+# Rust language server for editors (LSP)
+brew "rust-analyzer"
 # Terminal multiplexer
 brew "tmux"
 # Parser generator tool
