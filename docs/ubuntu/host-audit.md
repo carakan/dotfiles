@@ -182,7 +182,7 @@ one path.
 | `~/.aliases` `tree`, `htop`, `xclip`, `fd`, `nvr` | the binaries were missing | installed via linuxbrew (`tree`, `htop`, `xclip`, `fd`, `neovim-remote`) |
 | `~/.aliases` `fd` | an alias named `fd` shadowed the real `fd(1)`, so the `fo` alias never saw the binary | renamed to `cdf` |
 | `~/.aliases` `d`, `dt`, `dot` | `~/develepment` and `~/.dotfiles` do not exist (typos) | point at `~/Desktop` and `~/dotfiles` |
-| `~/.tmux.conf` copy-mode yank | tmux runs the command through `sh`, where `pbcopy` is only a shell alias, so the yank copied nothing | call `xclip -selection clipboard` directly |
+| `~/.tmux.conf` copy-mode yank | tmux runs the command through `sh`, where `pbcopy` is only a shell alias, so the yank copied nothing | one helper, `services/tmux-clip`, that picks the clipboard tool at run time — see §7 |
 | `~/.bashrc` | `eval "$(/bin/brew shellenv)"` printed an error in every interactive bash | removed (linuxbrew is the next line) |
 | `~/.profile` | sourced a non-existent `~/.asdf/asdf.sh` in every login shell | guarded with `[ -f ... ]` |
 | `install.conf.yaml` shell steps | `~/.dotfiles/tmuxterm`, `~/.vim` and `~/.vimrc` do not exist; the `LaunchDaemons` link was macOS-only | corrected to `~/dotfiles/tmuxterm` |
@@ -213,3 +213,48 @@ one path.
 - `~/.zshrc` still sources `~/rocm-devel/env.sh` (sets `CPATH`/`LIBRARY_PATH`
   globally) and sets `LD_LIBRARY_PATH=/opt/rocm/lib`, which can shadow the
   venv's own ROCm libraries for anything built from an interactive shell.
+
+## 7. tmux on tmux 3.8a (2026-12-12)
+
+Verified on this host (Ubuntu 26.04.1, tmux 3.8a, Wayland session with XWayland
+on `DISPLAY=:0`, kitty): `tmux -f ~/.tmux.conf` in a scratch server loads with no
+errors, and a copy-mode yank lands in the clipboard.
+
+Options that were at their tmux defaults and are now set:
+
+| option | tmux default | now | why |
+|---|---|---|---|
+| `set-clipboard` | `external` | `on` | also accepts OSC 52 from applications, so a yank inside vim/less reaches a tmux buffer and the terminal clipboard |
+| `extended-keys` | `off` | `on` | lets programs inside a pane request CSI-u modified keys; kitty supports them |
+| `history-file` | empty | `~/.tmux_history` | `prefix :` command history survives a server restart |
+| `renumber-windows` | `off` | `on` | closing a window leaves no gap in the index list |
+| `@yank_selection_mouse` | `primary` | `clipboard` | mouse-drag copies go where paste targets read |
+| `switch-mode-match-style` | `bg=cyan fg=black` | theme green | the built-in fuzzy switcher matches the onedark palette |
+
+Copy path: `services/tmux-clip` (linked to `~/.local/bin/tmux-clip`) picks
+wl-copy → xclip → xsel → pbcopy at run time, and is referenced by absolute path
+(`$HOME/.local/bin/tmux-clip`) from tmux-yank's `@override_copy_command` and from
+the copy-mode `Enter` binding. The absolute path is required, not cosmetic: tmux
+runs copy-pipe commands through `sh` with the *server's* environment, frozen at
+server start. The running server's `PATH` has no `~/.local/bin`, so a bare
+`tmux-clip` exits 127 and the copy is silently lost. tmux-yank keeps ownership of
+`y`, `Y`, `M-y` and mouse-drag; anything bound before its TPM line loses.
+
+Keys added — `B` and `F` were free, and the built-in floating-pane keys are
+unreachable here (`prefix *` is tmux-cowboy's kill-window, `prefix Tab` is
+tmux-fzf's pane picker):
+
+- `prefix F` — new floating pane, 60 % × 40 %.
+- `prefix B` — float the current pane (`break-pane -W`); `B` again tiles it back
+  (`join-pane`).
+- `prefix g` — tmux 3.8's built-in `move` table: `1`-`4` and arrows move a
+  floating pane, Meta resizes it, `,` and `.` open the move and move+resize menus.
+
+Status bar: the battery widgets are set only when `/sys/class/power_supply/BAT*`
+exists. This box is a desktop; tmux-battery's scripts otherwise print
+`find: '/sys/class/power_supply/…': No such file or directory` into the status
+line.
+
+`@resurrect-processes` — three macOS `rails` entries that match nothing here — is
+gone. tmux-resurrect's defaults cover what this box runs, and ComfyUI and the LLM
+server are systemd units, not pane processes.

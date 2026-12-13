@@ -28,6 +28,9 @@
     ~/.gitignore_global: gitignore_global
     ~/.ignore: ignore
     ~/.irbrc: irbrc
+    ~/.local/bin/tmux-clip:
+        create: true
+        path: services/tmux-clip
     ~/.local/bin/tmux-fzf-menu:
         create: true
         path: services/tmux-fzf-menu

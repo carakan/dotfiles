@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Pipe a tmux copy-mode selection to the system clipboard.
+#
+# tmux runs copy-pipe commands through sh, so neither a shell alias nor a
+# function exists there, and this box runs a Wayland session (WAYLAND_DISPLAY
+# set, no wl-clipboard installed) with XWayland on DISPLAY=:0 (xclip, xsel).
+# Hardcoding one tool in tmux.conf means a missing binary silently swallows
+# every copy; picking here keeps the yank bindings down to one command.
+#
+# Order: native Wayland first, then X11, then macOS. With no tool available the
+# selection is dropped - tmux still holds it in a paste buffer and, because
+# set-clipboard is on, it also reaches the terminal over OSC 52.
+set -u
+
+if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-copy >/dev/null 2>&1; then
+	exec wl-copy
+fi
+
+if command -v xclip >/dev/null 2>&1; then
+	exec xclip -selection clipboard
+fi
+
+if command -v wl-copy >/dev/null 2>&1; then
+	exec wl-copy
+fi
+
+if command -v xsel >/dev/null 2>&1; then
+	exec xsel --clipboard --input
+fi
+
+if command -v pbcopy >/dev/null 2>&1; then
+	exec pbcopy
+fi
+
+cat >/dev/null
