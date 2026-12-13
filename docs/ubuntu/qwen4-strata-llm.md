@@ -214,6 +214,51 @@ sudo ufw allow from 100.64.0.0/10  to any port 23420 proto tcp   # the tailnet
 Without it only this machine can reach the port (traffic to its own address
 goes through `lo`, which ufw allows).
 
+#### omp as the client (2026-12-12)
+
+omp takes custom providers from **`~/.omp/agent/models.yml`** (tracked here as
+`~/dotfiles/omp/models.yml`); the model registry then lists them like any
+other provider:
+
+```yaml
+providers:
+  qwen4-local:
+    baseUrl: http://127.0.0.1:23420/v1
+    apiKey: <the token>
+    api: openai-completions
+    models:
+      - id: qwen4-35b-a3b-iq4_xs
+        name: Qwen4-35B-A3B abliterated (local, UD-IQ4_XS)
+        kind: chat
+        contextWindow: 262144
+        maxTokens: 32768
+```
+
+`omp models` then shows `qwen4-local (1)`. To make it a switchable preset,
+add to `~/.omp/agent/config.yml`:
+
+```yaml
+modelPresets:
+  local-qwen4:
+    modelRoles:
+      default: qwen4-local/qwen4-35b-a3b-iq4_xs
+```
+
+→ `omp --preset=local-qwen4` (or `--model=qwen4-local/qwen4-35b-a3b-iq4_xs`).
+Verified: a plain prompt answers, **tool calling works** (the model calls
+`bash` and reads the result), and the request carries
+`Authorization: Bearer <token>` ✓.
+
+**Two traps:**
+1. `omp auth import` **overwrote the serve's `EnvironmentFile`** with its
+   encrypted copy of the key → the server enforced a key omp never sends →
+   `401 missing or wrong API key` on every request while `curl` still worked
+   against the old process. The token must live in *both* places as the same
+   plaintext: `~/.config/strata-q40/env` (the server) and `models.yml` (omp).
+   The store's copy is encrypted and never matches.
+2. The token in `models.yml` is read at request time — rotate the key by
+   rewriting both files and restarting the unit, not by re-importing.
+
 **`reasoning_effort` matters**: the serve defaults to `xhigh`, so every answer
 is spent on reasoning tokens and the content comes back empty. `none` gives a
 direct answer, `minimal`/`low` mix reasoning and content.
