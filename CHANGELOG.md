@@ -100,6 +100,18 @@ was reached lives here.
   `tmux-persist`, `tmux-fingers` and `tmux-fuzzback` were absent from
   `~/.tmux/plugins/` (tpm never installed them), so a dead server took every
   session with it; installing them restores session persistence.
+- **"zsh tmux plugin: tmux not found" (user report, still present after the
+  TERM fix)**: root cause was source *order*, not a missing tmux.
+  `packages/sh/zshrc` sourced `zshrc-linux`/`zshrc-darwin` at the tail, *after*
+  `source $ZSH/oh-my-zsh.sh`; the omz tmux plugin probes
+  `(( $+commands[tmux] ))` the instant oh-my-zsh loads it, and brew's bin only
+  enters PATH via `brew shellenv` inside zshrc-linux. A shell whose inherited
+  PATH lacked linuxbrew printed "zsh tmux plugin: tmux not found" and skipped
+  the autostart, so new windows never attached to tmux. Reproduced with
+  `env -i PATH=/usr/bin:/bin zsh -ic` (error before the fix, `CMDTMUX=1`
+  after). The platform sourcing now runs before oh-my-zsh; nothing between the
+  old and new positions mutates PATH, and as a side effect brew is on PATH
+  before `eval "$(direnv hook zsh)"`.
 - **Verify**: no conflict markers anywhere; every `path:` in the three
   manifests resolves to a tracked file; every file in `git ls-tree -r ubuntu`
   has a counterpart in the result (the only absences are the four deliberate

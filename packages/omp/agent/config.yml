@@ -65,10 +65,21 @@ tui:
   tight: false
 display:
   shimmer: classic
-  showTokenUsage: true
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
+      - request.stamp
+      - request.input
+      - request.output
+      - request.cache
+      - request.ttft
+      - request.rate
 composer:
   shape: box
 theme:
   dark: titanium
 update:
   auto: true
+hideThinkingBlock: true

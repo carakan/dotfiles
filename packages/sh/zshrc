@@ -189,6 +189,22 @@ if [[ -r $HOME/.oh-my-zsh/custom/themes/powerlevel10k/gitstatus/gitstatus.plugin
   gitstatus_start -s -1 -u -1 -d -1 -c -1 -m -1 POWERLEVEL9K 2>/dev/null
 fi
 
+# ── Platform setup (must run BEFORE oh-my-zsh.sh loads its plugins) ──
+# The omz tmux plugin probes `(( $+commands[tmux] ))` the instant oh-my-zsh
+# sources it, and brew's bin only enters PATH here (zshrc-linux runs
+# `brew shellenv`; zshrc-darwin consolidates PATH). While these files were
+# sourced after oh-my-zsh — the old "platform tail" — a shell whose inherited
+# PATH lacked brew printed "zsh tmux plugin: tmux not found" and skipped the
+# autostart entirely, so new windows never attached to tmux. PATH
+# consolidation, brew, ulimit and ssh-agent all move up with it; nothing
+# between here and the old tail position mutates PATH.
+_local_dir="${${(%):-%x}:A:h}"
+case "$(uname -s)" in
+  Darwin) [[ -f "$_local_dir/zshrc-darwin" ]] && source "$_local_dir/zshrc-darwin" ;;
+  Linux)  [[ -f "$_local_dir/zshrc-linux" ]] && source "$_local_dir/zshrc-linux" ;;
+esac
+unset _local_dir
+
 # User configuration
 
 source $ZSH/oh-my-zsh.sh
@@ -251,15 +267,6 @@ function update_brach(){
 }
 
 export TERMINFO="$HOME/.terminfo"
-
-# Platform tail — PATH consolidation, brew, ulimit, ssh-agent (see the
-# zshrc-darwin / zshrc-linux files next to this one).
-_local_dir="${${(%):-%x}:A:h}"
-case "$(uname -s)" in
-  Darwin) [[ -f "$_local_dir/zshrc-darwin" ]] && source "$_local_dir/zshrc-darwin" ;;
-  Linux)  [[ -f "$_local_dir/zshrc-linux" ]] && source "$_local_dir/zshrc-linux" ;;
-esac
-unset _local_dir
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
