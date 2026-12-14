@@ -60,7 +60,7 @@ git:
   autoRefresh: true
   overrideGpg: true
   # keep lazygit's diff context in step with git's `[diff] context = 1`
-  diffContextSize: 1
+  diffContextSize: 3
   # 0.64 renamed git.pagers -> git.diffRenderers; cycle with | (name shows in
   # the status toast). Diff context ({ } keys) flows through via git's -U.
   # --{{colorScheme}} expands to --dark/--light (0.66). The sbs renderer only

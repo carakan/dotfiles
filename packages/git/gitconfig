@@ -5,7 +5,7 @@
   br = branch
   unstage = reset HEAD --
   last = log -1 HEAD
-  hist = log --pretty=format:\"%h %ad | %s%d [%an]\" --graph --date=short
+  hist = log --stat --date=relative --pretty=commit-format
   type = cat-file -t
   dump = cat-file -p
   fco = !git branch | fzf +m | awk '{print $1}' | xargs git checkout
@@ -30,6 +30,24 @@
   prune = true
 [interactive]
   diffFilter = delta --color-only
+
+# delta's TUI: an interactive git client (gitu) that renders diffs with delta
+# (delta 0.22+). With this, `git diff`, `git show`, `git log` and
+# `git rebase -i` open the TUI. Docs: manual/src/tui.md in dandavison/delta.
+[pager]
+  diff = delta --tui
+  show = delta --tui
+  log = delta --tui
+[sequence]
+  editor = delta --tui sequence-editor
+
+# Named formats used by the git log / git show that the TUI runs itself
+# (log-args / show-args below). The first line of each must match the
+# [delta] commit-regex, so that every commit is one cursor stop.
+[pretty]
+  commit-format = tformat:%n%n▸ %h %C(blue)%an %C(blue)%ar%C(auto)%d%C(reset)%n%n    %C(green)%s%C(auto)
+  commit-format-full = tformat:%n%n▸ %h %C(blue)%an %C(blue)%ar%C(auto)%d%C(reset)%n%n%w(0,4,4)%C(green)%s%C(reset)%n%+b
+
 [delta]
   features = lazygit-carakan
   navigate = true  # use n and N to move between diff sections
@@ -39,6 +57,19 @@
   # hyperlinks in terminal-features). File links use the default file://{path};
   # lazygit overrides the format with its lazygit-edit:// scheme.
   hyperlinks = true
+  # ── TUI settings (delta itself does not use them) ──
+  # Must match the first line of the [pretty] commit formats above.
+  commit-regex = ^(▸|commit )
+  # Arguments of the git log and git show that the TUI runs itself
+  # (`l l`, `right` on a commit).
+  log-args = --stat
+  log-args = --date=relative
+  log-args = --pretty=commit-format
+  show-args = --pretty=commit-format-full
+  # Open every patch with its files folded.
+  start-folded = true
+  # A view of your own; bind it to a key from the TUI's H menu.
+  view = ignore-whitespace {command} -w
 [include]
   path = ~/.config/delta/themes.gitconfig
 [merge]

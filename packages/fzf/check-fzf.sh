@@ -34,12 +34,10 @@
 #
 # ELSEWHERE
 # ---------
-# The floor is a property of this config, not of the machine: the flags below
-# (raw mode, toggle-raw, nomatch strip, word wrap, --id-nth, walker follow,
-# inline footer border, next preview position, every(N)/FZF_IDLE_TIME,
-# non-modal floating pane, mode-2026 sync rendering, info-command actions)
-# all landed by fzf 0.75.0. On an older fzf the script exits non-zero and
-# says which option is unsupported.
+# The floor is a property of this config, not of the machine: every option set
+# below parses on fzf 0.75.0, and the info-command actions it binds (alt-i /
+# alt-u) landed in that release. On an older fzf the script exits non-zero and
+# says which option or action is unsupported.
 set -uo pipefail
 
 # Minimum fzf this config is written against. Keep in sync with the
@@ -132,7 +130,15 @@ for var in $OPTS_VARS; do
   # finishes on its own. The filter query deliberately matches nothing, so
   # fzf exits 1 (no match) - that is the healthy result. Exit 2 is what fzf
   # returns when it refuses to parse an option, action or key.
-  err="$(printf 'probe\n' | env -u TMUX FZF_DEFAULT_OPTS="$value" \
+  # fzf stops at the FIRST parse error in a set, so a set with two problems
+  # reports one: fix it and re-run rather than expecting both in one pass.
+  # Only FZF_DEFAULT_OPTS may carry the string under test: every other FZF_*
+  # option variable is dropped, so an inherited one cannot fail the parse and
+  # be blamed on this set. The verdict must not depend on which shell ran the
+  # script.
+  err="$(printf 'probe\n' | env -u TMUX -u FZF_CTRL_T_OPTS -u FZF_CTRL_R_OPTS \
+    -u FZF_ALT_C_OPTS -u FZF_COMPLETION_OPTS -u FZF_COMPLETION_PATH_OPTS \
+    -u FZF_COMPLETION_DIR_OPTS FZF_DEFAULT_OPTS="$value" \
     fzf --filter zzz-no-such-match < /dev/null 2>&1 >/dev/null)"
   status=$?
 
@@ -160,6 +166,60 @@ for var in $OPTS_VARS; do
   esac
 done
 
+# --- probe helper: ask fzf's own parser, in filter mode ------------------
+# Only fzf's parser knows whether an action or an event exists, and the parser
+# runs when fzf starts. Two traps, both learned the hard way (2026-12-04):
+#
+# 1. Exit status alone is not a verdict. The obvious probe - start fzf
+#    interactively with the bind and no tty (`printf '' | fzf --bind ...`) -
+#    exits 2 for a bind fzf ACCEPTS, because there is no terminal to draw on.
+#    Every action therefore looked unsupported: 7 false failures.
+# 2. Filter mode (`--filter`) never opens the UI and needs no tty, and it
+#    still parses every bind. A bind fzf accepts exits 1 (the deliberately
+#    bogus query matches nothing); one it rejects exits 2 with a precise
+#    message on stderr - "unknown action: ..." for an action, "unsupported
+#    key: ..." for an event, because an event sits in the key position.
+#
+# So "rejected" means rc 2 or a rejection word on stderr. The negative
+# controls below prove this probe can still SEE a rejection: without them an
+# fzf that silently ignored binds would make every "available" below a lie.
+#
+# The probes also drop the caller's FZF_* option strings: an unrelated parse
+# error in an inherited variable would otherwise be blamed on the bind under
+# test, and the verdict would depend on which shell ran the script.
+PROBE_ENV=(env -u TMUX -u FZF_DEFAULT_OPTS -u FZF_CTRL_T_OPTS -u FZF_CTRL_R_OPTS
+  -u FZF_ALT_C_OPTS -u FZF_COMPLETION_OPTS -u FZF_COMPLETION_PATH_OPTS
+  -u FZF_COMPLETION_DIR_OPTS)
+
+probe_bind() { # $1=bind; sets PROBE_ERR (fzf stderr) and PROBE_RC (fzf exit)
+  PROBE_ERR="$(printf 'probe\n' | "${PROBE_ENV[@]}" fzf --filter zzz-no-such-match \
+    --bind "$1" </dev/null 2>&1 >/dev/null)"
+  PROBE_RC=$?
+}
+
+bind_rejected() { # reads PROBE_RC/PROBE_ERR -> 0 when fzf refused the bind
+  [ "$PROBE_RC" = 2 ] && return 0
+  case "$PROBE_ERR" in
+    *"unknown action"*|*"unsupported key"*|*"unknown option"*|*"unknown event"*)
+      return 0 ;;
+  esac
+  return 1
+}
+
+probe_bind 'ctrl-a:definitely-not-an-action:echo ok'
+if bind_rejected; then
+  note "probe control: an unknown action is rejected (rc=${PROBE_RC}: $(printf '%s' "$PROBE_ERR" | head -1))"
+else
+  fail "probe control: fzf did NOT reject an unknown action (rc=${PROBE_RC}, err=[${PROBE_ERR}]) - the action and event verdicts below cannot be trusted"
+fi
+
+probe_bind 'definitely-not-an-event:transform-list-label:echo ok'
+if bind_rejected; then
+  note "probe control: an unknown event is rejected (rc=${PROBE_RC}: $(printf '%s' "$PROBE_ERR" | head -1))"
+else
+  fail "probe control: fzf did NOT reject an unknown event (rc=${PROBE_RC}, err=[${PROBE_ERR}]) - the event verdicts below cannot be trusted"
+fi
+
 # --- the 0.75-only actions this config relies on must exist --------------
 # change-info-command is the headline feature of 0.75.0; the label transforms
 # use the bg- family that arrived with the same generation. If a future fzf
@@ -167,10 +227,11 @@ done
 # them explicitly.
 for action in change-info-command bg-transform-list-label \
 bg-transform-preview-label bg-transform-header; do
-  if printf '' | fzf --bind "ctrl-a:${action}:echo ok" >/dev/null 2>&1; then
-    note "action ${action}: available"
+  probe_bind "ctrl-a:${action}:echo ok"
+  if bind_rejected; then
+    fail "action ${action}: not supported by fzf ${FZF_VERSION} (rc=${PROBE_RC}: $(printf '%s' "$PROBE_ERR" | head -1))"
   else
-    fail "action ${action}: not supported by fzf ${FZF_VERSION}"
+    note "action ${action}: available"
   fi
 done
 
@@ -180,10 +241,11 @@ done
 # event the list label is bound to: it fires once the input stream closes,
 # where result fires on every intermediate snapshot.
 for event in result result-final focus; do
-  if printf '' | fzf --bind "${event}:transform-list-label:echo ok" >/dev/null 2>&1; then
-    note "event ${event}: available"
+  probe_bind "${event}:transform-list-label:echo ok"
+  if bind_rejected; then
+    fail "event ${event}: not supported by fzf ${FZF_VERSION} (rc=${PROBE_RC}: $(printf '%s' "$PROBE_ERR" | head -1))"
   else
-    fail "event ${event}: not supported by fzf ${FZF_VERSION}"
+    note "event ${event}: available"
   fi
 done
 

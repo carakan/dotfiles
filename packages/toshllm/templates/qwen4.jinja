@@ -1,0 +1,309 @@
+{#- qwen4.jinja - Qwen4 chat template for llama.cpp.
+    Derived from the template embedded in the GGUF of
+    Qwen4-35B-A3B-Heretic-IQ4_XS (tokenizer.chat_template) - the only
+    official template for this arch; the upstream repo Qwen/Qwen4-35B-A3B
+    ships none. Four changes over the vendor template:
+
+    1. The "Reasoning effort is set to <level>." system notice is NOT
+       emitted. llama.cpp always injects it through the template's
+       reasoning-effort branch, and it changes how the model answers:
+       chatty, markdown-flavoured, with the value buried in prose
+       (measured: two strict-format tasks fail every time, and the same
+       tasks pass with the hand-written template this model was tuned
+       against). Without the notice the prompt starts at the first user
+       turn, exactly like that template.
+
+    2. The empty think block is closed as "<think>\n\n</think>\n\n"
+       instead of the vendor's compact "<think></think>" - the shape
+       this model was tuned with on this machine. Measured on a live
+       server (13-task strict-format suite, temp 0, 128k window): the
+       vendor's compact form scores 11/13 (py-ini and commit-message
+       fail), this form 13/13 - the same score as the hand-written
+       template, with the vendor's tool-call syntax and tool-result
+       rendering kept.
+
+    3. Tool calls whose arguments arrive as a JSON *string* no longer
+       raise; the call is rendered in the JSON form, like the
+       hand-written template's "auto" mode. Defensive: llama.cpp's
+       /v1/chat/completions normalises OpenAI-style string arguments
+       into objects before rendering, so this path is normally not
+       reached - but a direct render of such a history raises with the
+       vendor template.
+
+    4. Conflicting thinking settings resolve instead of raising. The
+       vendor template raises "Conflicting thinking settings:
+       enable_thinking=false with reasoning_effort=low", and llama.cpp
+       turns that into an HTTP 500. It fires on every request that
+       carries a reasoning_effort while the server itself runs with
+       --reasoning off (llama.cpp then passes enable_thinking=false) -
+       i.e. exactly what a client that sets a thinking level does.
+       Here enable_thinking wins: thinking off stays off, thinking on
+       stays on. The "unexpected value" checks still raise; llama.cpp
+       answers those with a 400 before the template runs.
+
+    Everything else - the tool-result ordering by tool_call_id, the
+    reasoning preservation, the vision placeholders, the generation
+    masks, the vendor's tool-call syntax - is the vendor's, untouched.
+-#}
+
+{#- Qwen4 Jinja chat template for compatibility only. Deliberate omissions:
+    - tool-result ordering is limited to text-only runs with explicit tool_call_id.
+      Media runs keep input order: HF collects media before rendering this template.
+      Missing/null tool_call_id never falls back to id: newer HF versions strip null
+      fields before rendering, so these cases cannot be distinguished here.
+      For full Python ordering semantics, reorder messages before media collection.
+    - tool_calls[].function.arguments is only read as a dict; other types cause exceptions.
+    - no anti-injection: the encoder tokenizes data with allow_special=false, so message
+      text can never become a control token. A flat string cannot express that, and
+      re-tokenizing it does not reproduce the encoder's token ids -- use the Qwen4
+      tokenizer's apply_chat_template(tokenize=True) for exact ids.
+    - the generation blocks (return_assistant_tokens_mask) cover a whole assistant
+      body; the encoder additionally masks out media placeholders inside it.
+-#}
+{%- macro render_content(content) -%}
+    {%- if content is string -%}
+        {{- content -}}
+    {%- elif content is iterable and content is not mapping -%}
+        {%- for item in content -%}
+            {%- if item is string -%}
+                {{- item -}}
+            {%- elif item.get('type') == 'text' -%}
+                {{- item.get('text', '') | default('', true) -}}
+            {%- elif item.get('type') in ('image', 'image_url') -%}
+                {{- '<|vision_start|><|image_pad|><|vision_end|>' -}}
+            {%- elif item.get('type') in ('video', 'video_url') -%}
+                {{- '<|vision_start|><|video_pad|><|vision_end|>' -}}
+            {%- elif item.get('type') in ('audio', 'audio_url') -%}
+                {{- '<|audio_start|><|audio_pad|><|audio_end|>' -}}
+            {%- else -%}
+                {{- raise_exception('Unexpected content part type ' ~ item.get('type') ~ '. Supported types are text, image, image_url, video, video_url, audio and audio_url.') -}}
+            {%- endif -%}
+        {%- endfor -%}
+    {%- elif content is not none -%}
+        {{- content | tojson -}}
+    {%- endif -%}
+{%- endmacro -%}
+{%- macro render_reasoning(reasoning) -%}
+    {%- if reasoning is string -%}
+        {{- reasoning -}}
+    {%- elif reasoning is iterable and reasoning is not mapping -%}
+        {%- for item in reasoning -%}
+            {%- if item is string -%}
+                {{- item -}}
+            {%- elif item.get('type') in (none, 'text') -%}
+                {{- item.get('text', '') | default('', true) -}}
+            {%- else -%}
+                {{- item | tojson -}}
+            {%- endif -%}
+        {%- endfor -%}
+    {%- elif reasoning is not none -%}
+        {{- reasoning | tojson -}}
+    {%- endif -%}
+{%- endmacro -%}
+{%- macro render_tools(tools, fmt) -%}
+    {{- '# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n' -}}
+    {%- for tool in tools -%}
+        {%- if tool is not mapping -%}
+            {{- raise_exception('Unexpected tool spec ' ~ tool ~ '. Expected a function schema dict.') -}}
+        {%- elif tool.get('type') == 'function' and 'function' in tool -%}
+            {{- tool | tojson -}}
+        {%- elif 'function' in tool -%}
+            {{- ({'type': 'function', 'function': tool['function']}) | tojson -}}
+        {%- else -%}
+            {{- ({'type': 'function', 'function': tool}) | tojson -}}
+        {%- endif -%}
+        {{- '\n' -}}
+    {%- endfor -%}
+    {{- '</tools>\n\nIf you choose to call a function, use exactly this format:\n' -}}
+    {%- if fmt == 'json' -%}
+        {{- '<tool_call>\n{"name": "function-name", "arguments": {"parameter-name": "parameter-value"}}\n</tool_call>' -}}
+    {%- else -%}
+    {{- '<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call>' -}}
+    {%- endif -%}
+{%- endmacro -%}
+{%- macro render_tool_calls(tool_calls, fmt) -%}
+    {%- for tool_call in tool_calls -%}
+        {%- if tool_call.function is mapping -%}
+            {%- set name = tool_call.function.get('name', '') -%}
+            {%- set arguments = tool_call.function.get('arguments') -%}
+        {%- else -%}
+            {%- set name = tool_call.get('name', '') -%}
+            {%- set arguments = tool_call.get('arguments') -%}
+        {%- endif -%}
+        {%- if fmt == 'json' or (arguments is string and (arguments | trim) not in ('', '{}')) -%}
+            {{- '<tool_call>\n{"name": ' -}}
+            {{- name | tojson -}}
+            {{- ', "arguments": ' -}}
+            {%- if arguments is mapping -%}
+                {{- arguments | tojson -}}
+            {%- elif arguments is string and (arguments | trim) != '' -%}
+                {{- arguments | trim -}}
+            {%- else -%}
+                {{- '{}' -}}
+            {%- endif -%}
+            {{- '}\n</tool_call>' -}}
+        {%- else -%}
+            {{- '<tool_call>\n<function=' ~ name ~ '>\n' -}}
+            {%- if arguments is mapping -%}
+                {%- for arg_name, arg_value in arguments | items -%}
+                    {{- '<parameter=' ~ (arg_name if arg_name is string else arg_name | tojson) ~ '>\n' -}}
+                    {{- arg_value if arg_value is string else arg_value | tojson -}}
+                    {{- '\n</parameter>\n' -}}
+                {%- endfor -%}
+            {%- endif -%}
+            {{- '</function>\n</tool_call>' -}}
+        {%- endif -%}
+    {%- endfor -%}
+{%- endmacro -%}
+{%- set enable_thinking = enable_thinking | default(none) -%}
+{%- if enable_thinking is not none and enable_thinking is not boolean -%}
+    {{- raise_exception('Unexpected enable_thinking ' ~ enable_thinking ~ '. Expected true, false or none.') -}}
+{%- endif -%}
+{%- set reasoning_effort = reasoning_effort | default(none) -%}
+{%- if reasoning_effort is not none and reasoning_effort not in ('xhigh', 'high', 'low', 'off') -%}
+    {{- raise_exception('Unexpected reasoning effort ' ~ reasoning_effort ~ '. Supported efforts are xhigh, high, low and off.') -}}
+{%- endif -%}
+{#- Conflicting thinking settings resolve instead of raising: the vendor
+    template raises, and llama.cpp turns that into an HTTP 500. It bites
+    whenever the server itself runs with --reasoning off (llama.cpp then
+    passes enable_thinking=false) and the request carries a reasoning_effort
+    - which is what every client that sets a thinking level does. Here
+    enable_thinking wins: thinking off stays off, thinking on stays on.
+    The "unexpected value" checks above still raise (llama.cpp answers
+    those with a 400 before the template runs). -#}
+{%- if enable_thinking is none -%}
+    {%- set effort = reasoning_effort if reasoning_effort is not none else 'high' -%}
+{%- elif enable_thinking -%}
+    {%- set effort = 'high' if reasoning_effort in (none, 'off') else reasoning_effort -%}
+{%- else -%}
+    {%- set effort = 'off' -%}
+{%- endif -%}
+{%- set preserve_thinking = preserve_thinking | default(true) -%}
+{%- if preserve_thinking is not none and preserve_thinking is not boolean -%}
+    {{- raise_exception('Unexpected preserve_thinking ' ~ preserve_thinking ~ '. Expected true, false or none.') -}}
+{%- endif -%}
+{%- set preserve_thinking = true if preserve_thinking is none else preserve_thinking -%}
+{%- set _tool_format = 'xml' -%}
+{%- for _m in messages -%}
+    {%- if _m.get('role') == 'assistant' and _m.get('tool_calls') -%}
+        {%- for _c in _m.get('tool_calls') -%}
+            {%- if _c is mapping and _c.get('function') is mapping -%}
+                {%- set _a = _c.get('function').get('arguments') -%}
+            {%- elif _c is mapping -%}
+                {%- set _a = _c.get('arguments') -%}
+            {%- else -%}
+                {%- set _a = none -%}
+            {%- endif -%}
+            {%- if _a is string and (_a | trim) != '' and (_a | trim) != '{}' -%}
+                {%- set _tool_format = 'json' -%}
+            {%- endif -%}
+        {%- endfor -%}
+    {%- endif -%}
+{%- endfor -%}
+{%- if tools -%}
+    {{- '<|im_start|>system\n' -}}
+    {{- render_tools(tools, _tool_format) -}}
+    {{- '<|im_end|>\n' -}}
+{%- endif -%}
+{#- Sort text-only tool-result runs only when every explicit tool_call_id resolves. -#}
+{%- set order = namespace(messages=[], call_ids=[], pending=[], unresolved=false) -%}
+{%- for message in messages + [none] -%}
+    {%- if message is none or message.get('role') != 'tool' -%}
+        {%- if not order.unresolved -%}
+            {%- set order.pending = order.pending | sort(attribute='position') -%}
+        {%- endif -%}
+        {%- for item in order.pending -%}
+            {%- set order.messages = order.messages + [item.message] -%}
+        {%- endfor -%}
+        {%- set order.pending = [] -%}
+        {%- set order.unresolved = false -%}
+        {%- if message is not none -%}
+            {%- if message.get('role') == 'assistant' -%}
+                {%- set order.call_ids = [] -%}
+                {%- for call in message.get('tool_calls') or [] -%}
+                    {%- if call is mapping and call.get('id') is not none -%}
+                        {%- set order.call_ids = order.call_ids + [call.id | string] -%}
+                    {%- endif -%}
+                {%- endfor -%}
+            {%- endif -%}
+            {%- set order.messages = order.messages + [message] -%}
+        {%- endif -%}
+    {%- else -%}
+        {#- Do not reorder media independently of the processor's already-collected inputs. -#}
+        {%- set content = message.get('content') -%}
+        {%- if content is iterable and content is not string and content is not mapping -%}
+            {%- for part in content -%}
+                {%- if part is not string and (part is not mapping or part.get('type') != 'text') -%}
+                    {%- set order.unresolved = true -%}
+                {%- endif -%}
+            {%- endfor -%}
+        {%- elif content is not none and content is not string -%}
+            {%- set order.unresolved = true -%}
+        {%- endif -%}
+        {%- set cid = message.get('tool_call_id') -%}
+        {%- set match = namespace(position=none) -%}
+        {%- for call_id in order.call_ids -%}
+            {%- if cid is not none and call_id == (cid | string) and match.position is none -%}
+                {%- set match.position = loop.index0 -%}
+            {%- endif -%}
+        {%- endfor -%}
+        {%- if match.position is none -%}
+            {%- set order.unresolved = true -%}
+        {%- endif -%}
+        {%- set order.pending = order.pending + [{'position': match.position, 'message': message}] -%}
+    {%- endif -%}
+{%- endfor -%}
+{%- set messages = order.messages -%}
+{#- with preserve_thinking=false, reasoning survives only on and after the last user turn -#}
+{%- set ns = namespace(last_user=-1) -%}
+{%- if not preserve_thinking -%}
+    {%- for message in messages -%}
+        {%- if message.get('role') == 'user' -%}
+            {%- set ns.last_user = loop.index0 -%}
+        {%- endif -%}
+    {%- endfor -%}
+{%- endif -%}
+{%- for message in messages -%}
+    {%- set role = 'system' if message.get('role') == 'developer' else message.get('role') -%}
+    {%- if role in ('system', 'user') -%}
+        {{- '<|im_start|>' + role + '\n' + render_content(message.get('content')) + '<|im_end|>\n' -}}
+    {%- elif role == 'assistant' -%}
+        {%- if not preserve_thinking and loop.index0 < ns.last_user -%}
+            {%- set reasoning = '' -%}
+        {%- elif 'reasoning_content' in message -%}
+            {%- set reasoning = render_reasoning(message['reasoning_content']) | trim -%}
+        {%- elif 'reasoning' in message -%}
+            {%- set reasoning = render_reasoning(message['reasoning']) | trim -%}
+        {%- else -%}
+            {%- set reasoning = '' -%}
+        {%- endif -%}
+        {%- set content = render_content(message.get('content')) | trim -%}
+        {{- '<|im_start|>assistant\n<think>' -}}
+        {#- Keep prefilled tags outside the assistant loss mask. -#}
+        {%- if effort == 'off' and not reasoning -%}
+            {{- '\n\n</think>\n\n' -}}
+            {%- set think_completion = '' -%}
+        {%- else -%}
+            {%- set think_completion = '\n' ~ reasoning ~ '\n</think>\n\n' -%}
+        {%- endif -%}
+        {%- generation -%}
+        {{- think_completion + content -}}
+        {%- if message.get('tool_calls') -%}
+            {{- render_tool_calls(message['tool_calls'], _tool_format) -}}
+        {%- endif -%}
+        {{- '<|im_end|>' -}}
+        {%- endgeneration -%}
+        {{- '\n' -}}
+    {%- elif role == 'tool' -%}
+        {{- '<|im_start|>tool\n' + render_content(message.get('content')) + '\n<|im_end|>\n' -}}
+    {%- else -%}
+        {{- raise_exception('Unexpected message role ' ~ message.get('role') ~ '. Supported roles are system, developer, user, assistant and tool.') -}}
+    {%- endif -%}
+{%- endfor -%}
+{%- if add_generation_prompt -%}
+    {{- '<|im_start|>assistant\n' -}}
+    {{- '<think>' -}}
+    {%- if effort == 'off' -%}
+        {{- '\n\n</think>\n\n' -}}
+    {%- endif -%}
+{%- endif -%}
