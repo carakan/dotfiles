@@ -12,6 +12,35 @@ was reached lives here.
 
 ---
 
+## 2026-12-14
+
+### tmux/zshrc — Termius mobile swipe scrolling restored on Ubuntu
+
+- **What changed**: `packages/sh/zshrc` no longer gates the phone's
+  `clear-on-attach` fix to macOS. The SSH autostart block now runs
+  `tmux set -s clear-on-attach on` unconditionally before `exec tmux
+  attach-session`, so an SSH (phone) login gets the **alternate screen**
+  again. `b5b0ef4` had restricted that line to `Darwin`, which left Ubuntu
+  phones on the primary screen and killed swipe scrolling.
+- **Why**: Termius only converts a one-finger swipe into mouse/wheel events
+  when tmux is on the alternate screen. On the primary screen it keeps the
+  swipe for its own scrollback, so the gesture never reaches tmux at all.
+- **Evidence** (2026-12-14, live server, tmux debug log): with
+  `clear-on-attach on` the phone's tty produced 320 `WheelDownPane` + 33
+  `WheelUpPane` events and scrolling worked; with it `off`, **zero** mouse
+  events. Same server, one option flipped. `pane-scrollbars auto-hide`
+  (which adds `?1003h`) was present throughout and is *not* the cause — it
+  stays as-is.
+- **Verify**: reconnect over SSH from Termius and swipe in a pane with
+  output; it scrolls. `tmux show-options -sv clear-on-attach` reads `on`
+  at the phone's attach.
+- **Trap**: `clear-on-attach` is a *server* option read at each client's
+  attach (`tty_start_tty`), so the desktop's local reset
+  (`[[ -z "$SSH_CONNECTION" … ]] && tmux set -s clear-on-attach off`) and
+  the phone's `on` contend for one value — whichever runs last before an
+  attach wins. That is why the fix must sit immediately before the phone's
+  `exec`, not in `tmux.conf`.
+
 ## 2026-12-13
 
 ### nvim — the legacy chain restored (user: "flip back to legacy")
