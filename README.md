@@ -34,13 +34,15 @@ global shortcuts to yabai commands.
 brew install skhd jq          # yabai itself is NOT a brew formula here
 ```
 
-yabai is the fork's release binary (currently **v7.3.1**, sha256
-`e9a0617d951bf7e25a4e5ee754cfd32f86c30705e2a081d105b39cfc3dba2133`) installed
-at `/usr/local/bin/yabai`. To upgrade: download the release asset, compare the
-hash, replace the binary, then
-`launchctl kickstart -k gui/501/com.asmvik.yabai`.
+yabai is the fork's release binary (currently **v7.3.7**, sha256
+`b8f59d2c06b08ce46cfbcd88c4780830f0c333e415ba22c621bfdc0c06e9c321`) installed
+at `/usr/local/bin/yabai`. To upgrade, follow `AGENTS.md` §4: the sudoers rule
+pins the binary's digest, so it has to be re-pinned to the new one *before* the
+daemon is restarted — otherwise the scripting addition does not load and the
+window manager stops getting window events (borders freeze, opacity, shadows
+and mouse handling go away).
 
-Config lives in `config/yabai/` and is symlinked by dotbot:
+Config lives in `packages/yabai/` and is symlinked by dotbot:
 
 | File | Purpose |
 |------|---------|

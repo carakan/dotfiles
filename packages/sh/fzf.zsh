@@ -65,12 +65,17 @@ footer:dim:#6e7681,\
 nth:italic,\
 nomatch:dim:strip"
 
-# Modern fzf full style. Requires fzf >= 0.75.0 (Homebrew: 0.75.0) for: raw
-# mode + toggle-raw + nomatch strip (0.66), word wrap (0.68), --id-nth and
-# walker follow (0.71), inline footer border (0.72), next preview position +
-# every(N)/FZF_IDLE_TIME (0.73), non-modal floating pane (0.74), mode-2026
-# sync rendering + separator auto-suppression (0.74.1), info-command actions
-# (0.75). All flags are literal; only vars expand.
+# Modern fzf full style. Requires fzf >= 0.75.0 (Homebrew: 0.75.0). What this
+# file actually uses, by the release that introduced it: raw mode +
+# toggle-raw + nomatch strip (0.66), word wrap + --filepath-word (0.68),
+# --gap/--gap-line (0.70), walker follow (0.71), inline footer border (0.72),
+# next preview position (0.73), the result-final event (0.74.0), and the
+# info-command actions (0.75.0) - the last one is what sets the floor. All
+# flags are literal; only vars expand.
+#
+# Deliberately NOT used: --id-nth, every(N)/FZF_IDLE_TIME, and the 0.74
+# non-modal floating pane (--popup). The floating pane is excluded on purpose
+# - see the tmux note below - so do not add --popup to any option set here.
 #
 # 0.75.0 (2026-11-07) changed two semantics this file relies on:
 #   * transform-nth / transform-with-nth no longer split their output at the

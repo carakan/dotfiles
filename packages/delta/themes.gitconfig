@@ -684,7 +684,7 @@
 [delta "lazygit-carakan"]
     # author: https://github.com/carakan
     dark = true
-    side-by-side = false
+    side-by-side = true
     line-numbers = true
     syntax-theme = Solarized (dark)
     file-style = "#dfd2c0" bold                       # diffNewFile
@@ -697,7 +697,7 @@
     file-removed-label = "  "
     file-renamed-label = "  "
     hunk-header-style = "#a5acb7" italic   # diffLine fg+bg
-    hunk-header-line-number-style = "#b599af" bold italic "#4e4d4d"        # diffSubname
+    hunk-header-line-number-style = darkgoldenrod bold "#213022"        # diffSubname
     hunk-header-decoration-style = "#414036" box ul
     line-numbers-left-style = "#504f4f"
     line-numbers-right-style = "#504f4f"
@@ -728,7 +728,7 @@
     #    hunk-header-file-style and hunk-header-line-number-style were dead
     #    without them) ──
     hunk-label = ""
-    hunk-header-style = "#a5acb7" italic file line-number
+    hunk-header-style = "#c1bea8" italic file line-number
     # ── blame: core.pager = delta, so `git blame` renders here ──
     # NB: -format describes git's INPUT (must stay the 25-char default, or
     # delta stops recognising blame lines); -output-format is what you see.

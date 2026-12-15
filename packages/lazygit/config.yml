@@ -60,7 +60,7 @@ git:
   autoRefresh: true
   overrideGpg: true
   # keep lazygit's diff context in step with git's `[diff] context = 1`
-  diffContextSize: 1
+  diffContextSize: 3
   # 0.64 renamed git.pagers -> git.diffRenderers; cycle with | (name shows in
   # the status toast). Diff context ({ } keys) flows through via git's -U.
   # --{{colorScheme}} expands to --dark/--light (0.66). The sbs renderer only
@@ -103,18 +103,21 @@ keybinding:
       - '<pgup>'
       - 'K'
 customCommands:
-  # ── AI commit messages via local qwen — all logic (prompt, API, guards,
-  # footer) lives in bin/lazygit-ai; the prompt is packages/lazygit/prompt.
-  # Both act on the STAGED diff; failures surface as error popups.
+  # ── AI commit messages via the local model — all logic (snapshot, agent
+  # call, guards, footer) lives in bin/lazygit-ai; the prompt is
+  # packages/lazygit/prompt. Both act on the STAGED diff, which the script
+  # writes to a private snapshot directory for a read-only agent: the diff
+  # itself never goes to the model, so a long diff cannot overflow its
+  # context. Failures surface as error popups with the reason.
   - key: '<c-g>' # generate draft -> review in commit panel -> commit yourself
     context: 'files'
-    description: 'Generate AI commit message (local qwen)'
-    loadingText: 'Asking local qwen for a commit message...'
+    description: 'Generate AI commit message (local model)'
+    loadingText: 'Local model is reading the staged diff...'
     output: none
     command: lazygit-ai message
   - key: '<c-c>' # generate + AUTO-COMMIT (old one-shot behavior)
     context: 'files'
-    description: 'Generate AI commit message and commit (local qwen)'
-    loadingText: 'Asking local qwen to generate and commit...'
+    description: 'Generate AI commit message and commit (local model)'
+    loadingText: 'Local model is reading the staged diff, then committing...'
     output: none
     command: lazygit-ai commit

@@ -164,6 +164,820 @@ was reached lives here.
   `text_composition_strategy` value makes kitty traceback, the reverted config
   does not; an interactive zsh loads with atuin on PATH.
 
+## 2026-12-10
+
+### packages/yabai: fork upgrade 7.3.7 → 7.11.0
+
+- **What.** New binary at `/usr/local/bin/yabai` (tarball sha256
+  `e08ca677…`, inner binary `d26608ff…` = GitHub's bare-asset digest);
+  old binary backed up to `~/.local/state/yabai/yabai-v7.3.7.bak`.
+  `/etc/sudoers.d/yabai` pin rewritten to the new digest (root step, user
+  ran it); `Yabai.app` plist bumped to 7.11.0; agent symlink replaced and
+  `launchctl bootout`+`bootstrap` re-run; `sudo -n yabai --load-sa` loads
+  the 2.1.41 scripting addition into the running daemon.
+- **Verified.** `yabai -v` = yabai-v7.11.0; daemon running from
+  `/usr/local/bin/yabai`; `--load-sa` exit 0; `window_focused` signal test
+  fires (`/tmp/sa_test.log`), so the SA is live.
+
+### packages/tmux: master CHANGES review on 3.8a — config already complete
+
+- **What.** Read `tmux/tmux` master CHANGES (3.8, 3.8a and the unreleased
+  3.9-dev section) against `packages/tmux/tmux.conf`. Every 3.8/3.8a item
+  that matters for agentic work is already in the config (scrollbars
+  auto-hide, clear-on-attach off, refresh-toggle on R, utf8 feature,
+  remain-on-exit, silence watchdog, shell-driven finisher, pane-border
+  format). The 3.9-dev additions (Kitty-graphics images, OSC 133 copy-mode
+  command output, regex incremental search, less-data redraws, side-status,
+  mouse-pointer, ambiguous-width) need no config yet — they are behaviour
+  or new options that only exist once 3.9 ships.
+- **Verified.** Fresh test server loads the config with zero errors; the
+  running server is 3.8a; OSC 133 events fire (`pane-command-finished`
+  hook logged after `echo hi` in a pane).
+
+## 2026-12-08
+
+### packages/opencode/benchmarks: the local server's API key removed from the repo
+
+- **What.** Five benchmark scripts hard-coded the local llama.cpp server's API
+  key as the default of `LLAMACPP_API_KEY`. The key now comes from
+  `$LLAMACPP_API_KEY`, else from `~/.config/toshllm/api-key` (the canonical
+  location - the same one `bin/lazygit-ai` reads). The key protects a
+  LAN-reachable server and this repository is public, so it does not belong
+  in tracked files.
+- **Still exposed in the history.** The literal is in commits `c74536c` and
+  `fd6ed31`: anyone who already cloned the repository still has it. What
+  actually closes the hole is rotating the key (write a new one to
+  `~/.config/toshllm/api-key`, restart ToshLLM's engine, re-run
+  `packages/omp/install-models.sh` so the rendered registry follows) and, if
+  the history is public, purging it
+  (`git filter-repo --replace-text <file-with-the-literal>==>***REMOVED***`
+  plus a force-push) - or both.
+- **Verified.** All five files compile; each still resolves the key (32
+  chars) from the env var or the key file; the key no longer appears in any
+  tracked file (`grep -rl` over the repo: 0 hits; the only leftover is the
+  local, git-ignored `tags` ctags index).
+
+### packages/omp: the local qwen4 as a selectable model ("sonic")
+
+- **What.** `~/.omp/agent/models.yml` gains a `local` provider for the server
+  ToshLLM runs (engine profile `qwen4`), with one model: id `sonic`, the
+  `Qwen4-35B-A3B-Heretic-IQ4_XS`. `modelRoles.tiny` and `modelRoles.commit`
+  in `packages/omp/agent/config.yml` point at `local/sonic`, and
+  `task.agentModelOverrides.sonic` is back to `@tiny`, so the `sonic` agent
+  runs on the current local model instead of the Qwen3.8-27B path that
+  nothing serves any more, and `/models` lists the local model as a
+  selectable entry.
+- **How.** The registry is rendered by `packages/omp/install-models.sh` from
+  the tracked template `packages/omp/agent/models.yml.template`; the script
+  injects the server's API key from `~/.config/toshllm/api-key`, so the
+  secret never enters the repo (the previous file is backed up to
+  `~/.local/state/omp/`). The template keeps the old `llama-pi` provider.
+- **Also fixed:** `~/.omp/agent/config.yml` had drifted from the repo copy -
+  omp's UI writes *replace* the symlink (write-temp-then-rename), so the
+  live file had become a regular file with the newer settings
+  (`setupVersion: 3`, `default: minimax-code/MiniMax-M3.1-Flash`,
+  `terminal.showImages: false`, `update.auto: false`) and `sonic: "@default"`.
+  The repo copy now holds the merged truth and the live path is a symlink
+  again (the old file is backed up to `~/.local/state/omp/`). The user's
+  newer choices (`default`, `setupVersion`, the display settings) are kept;
+  only the stale model paths and the `sonic` override changed.
+- **Verified.** `omp models local` lists `sonic` (131k ctx, 33k max-out,
+  images yes); `omp --model local/sonic --print "reply with exactly: OK"`
+  answers `OK`; `omp config get modelRoles` shows `tiny`/`commit` =
+  `local/sonic`; and a print-mode run that delegates to the `sonic` agent
+  records `"resolvedModel":"local/sonic"` in its session file (the main
+  model stays `minimax-code/MiniMax-M3.1-Flash`).
+- **Traps.** The provider only answers while ToshLLM's engine runs (the app
+  owns the process). `omp --model @tiny` does *not* resolve a role - the
+  `@role` form only works inside an agent's front matter - and a delegation
+  that "works" proves nothing: the first test passed while the agent was
+  still running on the cloud default. Always read `resolvedModel` from the
+  session file to see which model a subagent really used.
+
+### packages/toshllm: Dynamic MoE for the Qwen4 engine (+ a 256k profile)
+
+- **What.** The `qwen4` profile's `extraArgs` now end with `--dynamic-moe on
+  --load-mode none`, a second profile `qwen4-256k` (same flags,
+  `ctx 262144`) sits next to it, and `install-profile.sh` now installs
+  **every** profile in `packages/toshllm/profiles/` (activating `qwen4`).
+- **Why.** The engine is a 35B MoE on a 16 GB AMD card: 30.9 GB of weights,
+  of which 17.6 GB are routed experts and 12.2 GB embeddings (12 GB of it a
+  single sparse `per_layer_token_embd` tensor pinned to the CPU). Keeping
+  *every* expert in RAM with a hot slice in VRAM is what llama.cpp's Dynamic
+  MoE does - this build ships it as `--dynamic-moe on` ("plan MoE memory with
+  Dynamic MoE: the planner picks expert residency in VRAM and RAM, or a safe
+  fallback, and refuses to load when nothing fits"). The app exposes the same
+  switch as its own "Tosh MoE: dynamic" mode; the flag in `extraArgs` is
+  emitted after the app's own flags, so it is the one in force.
+- **Measured** (llama-server b13071, this machine, the profile's exact flags,
+  the shipped template, temp 0.2, median of 3x256-token generations):
+
+  | | baseline (`--n-cpu-moe 24`) | `--dynamic-moe on` |
+  |---|---|---|
+  | decode | 29.0 tok/s | **42.8 tok/s** (+48%) |
+  | prefill, 10.3k-token prompt | 27.5 tok/s | **70.2 tok/s** |
+  | prefill, 27k-token prompt | 39.1 tok/s | **49.7 tok/s** |
+  | 13-task suite (temp 0) | 13/13 in 42.3 s | 13/13 in **26.7 s** |
+
+  Verified end to end with the app's own command line (its global
+  `extraArgs` plus the profile's, ToshLLM 0.89.0): `Tosh Dynamic MoE:
+  mode=PLAN_FULL_HOST_DMOE reason=FULL_HOST_SAFE rss=29.5GiB vram=12.7GiB
+  warm=0.0GiB hot=6.1GiB coverage=1.37 GOOD ctx=131072`, decode 41.1 tok/s,
+  the 13-task suite 13/13 in 21-26 s (two of three runs; the third lost
+  `patch-apply`, whose strict grader wants the file content *and nothing
+  else* - the model added one line of commentary, the content itself was
+  right), tool calls well-formed, and the rendered prompt starts at the first
+  user turn (the shipped template, no reasoning-effort notice).
+
+  The planner's own line explains it:
+  `Tosh Dynamic MoE: mode=PLAN_FULL_HOST_DMOE reason=FULL_HOST_SAFE
+  rss=29.5GiB vram=12.8GiB warm=0.0GiB hot=6.2GiB coverage=1.38 GOOD` - every
+  expert is in RAM, a 6.2 GiB hot slice is cached in VRAM, and that slice
+  covers 1.38x the 8 experts a token activates.
+- **Context is nearly free now.** With the same flags the window can be
+  doubled at no cost: `ctx 262144` decodes at 43.7 tok/s (hot 4.7 GiB,
+  coverage 1.29 GOOD), while `ctx 524288` decodes at 40.8 tok/s and the
+  planner has to **drop the MTP head**
+  (`warnings=COVERAGE_CONSTRAINED,MTP_HEAD_DROPPED`). Hence the `qwen4-256k`
+  profile and no 512k one.
+- **Also measured / rejected.**
+  - `--load-mode none`: with the CPU tensor override llama.cpp itself warns
+    "tensor overrides to CPU are used with mmap enabled - consider using
+    --load-mode none for better performance"; measured 44.7 vs 42.8 tok/s.
+    Kept - it takes the mmap page-fault path out of the 12 GB CPU table.
+  - `--no-mmproj-offload` **breaks** the dynamic planner: "TOSH_AUTO found no
+    configuration that fits (NO_SAFE_FALLBACK), the model is not loaded".
+    Not used.
+  - `--lazy-mode on`: 28.4 tok/s vs 24.6 baseline, but the mmap+override
+    warning stays. Not used.
+  - `--n-cpu-moe 24` is now advisory - with `--dynamic-moe on` the planner
+    decides the residency.
+- **Traps.**
+  - `--dynamic-moe` is *not* llama.cpp's `--fit` planner: with `-ngl 99`
+    (which the app always passes) the fit planner aborts ("not fitting params
+    to free device memory: n_gpu_layers already set by user to 99, abort"),
+    but the Dynamic MoE planner still runs and is what does the work.
+  - Dynamic MoE eats host RAM for the expert residency and the planner may
+    **reduce the RAM prompt cache** (`warnings=PROMPT_CACHE_REDUCED`). The
+    cache still works: replaying the same 10k-token prompt prefills 4 tokens
+    on the second try.
+  - The reference config that came with the request
+    (`--ple Qwen4-35B-A3B-ngram-BF16.gguf --mmproj mmproj-F16.gguf
+    --no-mmproj-offload --load-mode mmap --lazy-mode on --cache-ram 0
+    -ngl 99 --n-cpu-moe 40 -c 1048576 -fa on --jinja -np 1
+    --cache-type-k q4_0 --cache-type-v q4_0 -b 2048 -ub 64 --temp 1.0
+    --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0
+    --repeat-penalty 1.0 --reasoning on`) is written for the upstream layout
+    where the n-gram table is a separate file. In this llama.cpp `--ple` is
+    an alias for `--shard` (extra shards of the model) and our GGUF carries
+    that table inside, pinned to the CPU with `-ot
+    per_layer_token_embd=CPU` - the same effect, no extra file. Its
+    `--cache-ram 0` would disable the RAM prompt cache (the profile uses
+    8192 MiB because an agent resends the same prefix every turn), its
+    `-ub 64` would cripple prefill (the profile uses 1024) and its
+    `--temp 1.0 --reasoning on` is chat tuning, not agentic coding.
+  - The app's engine panel shows the app's **own** memory-mode switch
+    (`autoKVMode` / `dynamicMoe` in the profile) and never the flags it
+    ends up passing: with `--dynamic-moe on` only in the profile's
+    `extraArgs`, the engine really runs the planner (its log says
+    `Tosh Dynamic MoE: mode=PLAN_FULL_HOST_DMOE reason=FULL_HOST_SAFE ...`)
+    while the panel still reads "off". Fixed by setting the profile's own
+    fields (`autoKVMode=dmoe`, `dynamicMoe`/`dynamicMoEEnabled=true`), so
+    the app emits the flag itself and the panel matches the engine. The
+    app's memory-mode tokens are `auto` / `full` / `dmoe` / `legacy` (read
+    off the binary next to the labels "Auto decides on its own. Full GPU
+    loads everything on the GPU even with little headroom (for testing).
+    Dynamic MoE forces it on MoE models. Legacy offload uses the manual
+    ncmoe setting below."), and llama.cpp rejects a bare `--dynamic-moe`
+    (it would eat the next token as its value), so the app always passes an
+    explicit `on`/`off`.
+
+### packages/toshllm: Qwen4 chat template (`packages/toshllm/templates/qwen4.jinja`)
+
+- **What.** A chat template for llama.cpp derived from the one embedded in the
+  GGUF of `Qwen4-35B-A3B-Heretic-IQ4_XS` (`tokenizer.chat_template`,
+  11 670 bytes) - the only official template for this arch; the upstream repo
+  `Qwen/Qwen4-35B-A3B` ships none. Four changes over the vendor template
+  (the file's own header lists them):
+  1. the "Reasoning effort is set to `<level>`." system notice is **not**
+     emitted - llama.cpp always injects it through the template's
+     reasoning-effort branch, and the model then answers in a chatty,
+     markdown-flavoured way;
+  2. the empty think block is closed as `<think>\n\n</think>\n\n` instead of
+     the vendor's compact `<think></think>` - the shape this model was tuned
+     with on this machine;
+  3. tool calls whose arguments arrive as a JSON *string* render in the JSON
+     form instead of raising (defensive: llama.cpp's `/v1/chat/completions`
+     normalises OpenAI-style string arguments into objects before rendering,
+     so the path is normally not reached);
+  4. **conflicting thinking settings resolve instead of raising.** The vendor
+     template raises "Conflicting thinking settings: enable_thinking=false
+     with reasoning_effort=low", which llama.cpp turns into an HTTP 500. It
+     fires on *every* request that carries a `reasoning_effort` while the
+     server itself runs with `--reasoning off` (llama.cpp then passes
+     `enable_thinking=false`) - i.e. exactly what a client that sets a
+     thinking level does (omp sends one per request). Here `enable_thinking`
+     wins: thinking off stays off, thinking on stays on. The "unexpected
+     value" checks still raise, but llama.cpp answers those with a 400
+     before the template runs.
+  The `qwen4` profile pins it with `--chat-template-file
+  /Users/carakan/.dotfiles/packages/toshllm/templates/qwen4.jinja`.
+- **Verified** (live engine, the profile's own flags, `--reasoning off`):
+  `enable_thinking=false` + `reasoning_effort=low` → 500 before the fix,
+  **200** after; `reasoning_effort=low` alone → 500 before, **200** after;
+  `enable_thinking=false` alone, nothing set, and `enable_thinking=true`
+  → 200 and unchanged (the last one still thinks). The plain render is
+  byte-identical to the pre-fix output (`<|im_start|>assistant\n<think>\n\n
+ </think>\n\n`), so the tuned prompt - and the 13/13 score - is untouched.
+  The template is read when the engine starts, so the change needs an engine
+  restart.
+- **Why.** The profile used to pin the hand-written
+  `~/.config/llama-cpp/qwen38.jinja` - a **qwen3.8**-family template - onto a
+  Qwen4 model. It worked, but it is the wrong family and a third artefact to
+  maintain by hand. The new file is the vendor's own template minus the two
+  things that measurably hurt.
+- **Measured** (llama-server b13071, this machine; 13-task strict-format suite
+  at temp 0, plus a 5-task hard set over real repo context):
+
+  | template | suite | hard set |
+  |---|---|---|
+  | vendor (embedded in the GGUF) | 11/13 | 4/5 |
+  | `qwen4.jinja` as shipped | **13/13** | 3/5 |
+  | hand-written `qwen38.jinja` | 13/13 | 3/5 |
+
+  The vendor row was measured on the app's own engine (MTP on, so its temp-0
+  output is nondeterministic - it scored 13/13 in three repeats at temp 0.2).
+  The three variants were then re-measured on one control server (128k
+  window, MTP off, experts on the CPU, temp 0) where only the template
+  differed:
+
+  | template (control server) | suite | hard set |
+  |---|---|---|
+  | hand-written `qwen38.jinja` | 13/13 (66.0 s) | 3/5 |
+  | `qwen4.jinja` without change 2 | 11/13 (80.3 s) | 4/5 |
+  | `qwen4.jinja` as shipped | **13/13 (55.9 s)** | 3/5 |
+
+  The vendor's compact think block costs two tasks (`py-ini`,
+  `commit-message`); the shipped file and the hand-written one both score
+  13/13. The one hard task that flips is `h2-value-lookup`: the model answers
+  with the value *and* an explanation where the grader wants the bare value -
+  a formatting border case, not a reasoning failure. `h1-count-in-file`
+  (exact occurrence counting over 46 k of repo context) fails with every
+  template; `h3`/`h4`/`h5` pass with every template.
+- **How it was built.** The vendor template was extracted from the GGUF's
+  metadata and patched line by line, so the tool-result ordering by
+  `tool_call_id`, the reasoning preservation, the vision placeholders, the
+  generation masks and the vendor's tool-call syntax stay the vendor's. The
+  file is the artefact; its header documents every change.
+- **Traps.**
+  - A per-request `chat_template` is **ignored** by this llama.cpp build, so
+    templates can only be A/B'd by restarting the server with
+    `--chat-template-file`.
+  - llama.cpp's reasoning-effort branch is always taken, so the notice
+    appears unless the template itself drops it.
+  - The app's **global** `extraArgs` also pin a template
+    (`~/.config/llama-cpp/qwen38.jinja`); the profile's `extraArgs` are
+    emitted later in the command line and the last occurrence of a string
+    flag wins, so the profile's path is the one in force.
+  - The app caches its defaults in memory and writes them back on quit:
+    install a profile **after** quitting the app, then relaunch it, or the
+    app clobbers the edit.
+
+### packages/toshllm: engine profile "qwen4" for the local Qwen4-35B-A3B server
+
+- **What.** A ToshLLM engine profile named `qwen4`
+  (`packages/toshllm/profiles/qwen4.json`) plus an idempotent installer
+  (`packages/toshllm/install-profile.sh`) that writes it into the app's
+  defaults domain `dev.engel.toshllm` (key `profiles`: a JSON array of
+  profiles, each entry holding the knobs the app turns into llama-server
+  flags). The installer replaces a profile of the same **name** in place and
+  keeps its `id` (the app identifies profiles by id), backs the plist up to
+  `~/.local/state/toshllm/` before every write, and can set
+  `activeProfileName` with `--activate`.
+- **Why.** The live engine served Qwen4-35B-A3B-Heretic-IQ4_XS at 22-25 tok/s
+  decode and ~330 tok/s prefill. Measured on that server: a 13-task
+  deterministic suite scored 13/13 at temp 0 and 13/13 in three repeats at the
+  server's default temp 0.2; a hard set over real repo context scored 4/5
+  (only exact occurrence-counting failed: 193/196 vs 201); tool calls came out
+  well-formed; prompt injection arriving in the *user* turn was obeyed. The
+  profile puts the MoE experts on the GPU where they fit and re-enables the
+  caches that were switched off.
+- **Where.** `packages/toshllm/profiles/qwen4.json`,
+  `packages/toshllm/install-profile.sh`,
+  `~/Library/Preferences/dev.engel.toshllm.plist` (key `profiles`).
+- **Learned.**
+  - The model is `qwen4exp`: 41 layers (40 + one MTP head), 256 experts with
+    8 active, hybrid SSM/full attention (full attention every 4th layer),
+    native 1M context, and a KV cost of only ~5.4 KB/token (64k ctx ≈ 350 MB),
+    so context is nearly free on this architecture.
+  - 30.9 GB of weights: **17.6 GB routed experts** + **12.2 GB embeddings**,
+    and **12.0 GB of the latter is a single tensor** -
+    `per_layer_token_embd.weight` (160 003 584 × 128, Q4_0), a *sparse*
+    per-layer lookup for the PLE n-gram head. It was squatting in the 16 GB of
+    VRAM (RX 6800 XT), which is why `--n-cpu-moe 40` was needed at all and
+    decode sat at 22 tok/s. The profile pins it to CPU with
+    `--override-tensor per_layer_token_embd=CPU` (the value `CPU` is valid: a
+    bad one makes llama-server exit with "unknown buffer type") and gives the
+    freed VRAM back to the experts with `ncmoe 24` + `--moe-cache-mib 2048`.
+  - `-ngl 99` **disables llama.cpp's memory planner**; the server log says
+    "not fitting params to free device memory: n_gpu_layers already set by
+    user to 99, abort". The app always passes `-ngl <int>`, so the intent has
+    to be expressed through `ncmoe` instead.
+  - `--cache-ram 0` **disables** the RAM prompt cache and with it the idle-slot
+    cache ("init: --cache-idle-slots requires --cache-ram, disabling"). The
+    profile restores the default 8192 MiB and adds `--cache-reuse 256`, which
+    matters because an agent resends the same prefix every turn.
+  - MTP self-speculation already worked (2669 tokens drafted, 1282 accepted =
+    48%, but acceptance collapses after position 1: 92/60/25/12%), so the
+    profile switches the draft sampling to `greedy`, which the target verifies
+    exactly. `extraArgs` is emitted **after** the app's own flags, so a flag
+    repeated there wins (that is also how the duplicated
+    `--spec-draft-n-max`/`--image-max-tokens` in the old command resolved).
+  - `-t 6` on a 10-physical-core machine left a third of the CPU idle on the
+    expert path → `threads 10`.
+  - **Context.** The profile now asks for `ctx 131072` (it used to pin 65536
+    while the app's global default was already 131072). The GGUF declares a
+    native 1M context and this hybrid architecture costs only ~5.4 KB/token of
+    KV, so a 128k window is ~700 MB - cheap next to the 16 GB of VRAM the
+    experts use. llama.cpp takes the size from the profile's `ctx` field
+    (`-c`), and `parallelSlots 1` gives the whole window to the single slot.
+  - The app's global `extraArgs` - and every hand-made profile - pinned
+    `--chat-template-file ~/.config/llama-cpp/qwen38.jinja`, a hand-written
+    **qwen3.8** template ("qwen3.8-safe-v2"), onto a **Qwen4** model whose
+    GGUF embeds the vendor's own Qwen4 template (`tokenizer.chat_template`,
+    11 670 bytes). **Removing that override changes the model's behaviour.**
+    llama.cpp renders the embedded template with an extra system message
+    ("Reasoning effort is set to off.", from the template's reasoning-effort
+    branch) that the hand-written template does not produce, and the model
+    then answers in a chatty, markdown-flavoured way. Measured on the same
+    server (128k ctx, MTP off, only the template differing):
+    `diff-line-count` and `commit-message` pass 3/3 and 2/2 with the
+    hand-written template and fail **every** time with the embedded one. The
+    rendered prompt is the whole difference - hand-written
+    `user\nHELLO\nassistant\n<think>\n\n</think>\n\n` vs embedded
+    `system\nReasoning effort is set to off.\nuser\nHELLO\nassistant\n<think></think>`.
+    **Superseded 2026-12-08:** the profile now pins the vendor's own Qwen4
+    template, patched (see the entry above) - same behaviour as the
+    hand-written one (13/13 on the strict suite) without a foreign-family
+    template in the loop.
+  - A per-request `chat_template` is **ignored** by this llama.cpp build
+    (1.1.1-dev, b13071): posting one to `/v1/chat/completions` or
+    `/apply-template` changes nothing, so an A/B done that way proves
+    nothing. Templates can only be compared by starting the server with
+    `--chat-template-file`.
+  - MTP self-speculation makes the engine **nondeterministic at temp 0**:
+    five identical requests produced three different `commit-message` answers
+    (draft acceptance varies between 0.12 and 0.55). With MTP off the same
+    request is bit-identical every time. Task scores therefore fluctuate from
+    run to run - one low pass is not a regression.
+  - `--cache-reuse` is a no-op on a multimodal server ("cache_reuse is not
+    supported by multimodal, it will be disabled"), so it was dropped from the
+    profile; `--cache-prompt` (the RAM prompt cache) is the flag that matters.
+  - The app reads its defaults at launch: **restart ToshLLM and restart the
+    engine** (the command line is built when the engine starts) for a profile
+    to take effect.
+- **Verified.** After the app + engine restart the profile was live: the running
+  command carried `-c 131072` (`n_ctx_slot = 131072`), `--n-cpu-moe 24 -t 10
+  --cache-ram 8192 --cache-prompt --override-tensor per_layer_token_embd=CPU
+  --moe-cache-mib 2048 -b 4096 --spec-draft-sampling greedy` (the app's own
+  `--spec-draft-sampling probabilistic` came first and the profile's `greedy`
+  won, because `extraArgs` is emitted last).
+
+  Speed at 128k, against the 64k baseline:
+
+  | measure | 64k | 128k |
+  |---|---|---|
+  | decode | 29.5 tok/s | **32.0 tok/s** |
+  | prefill @ 8.7k ctx | 491 tok/s | 481 tok/s |
+  | prefill @ 30k ctx | 377 tok/s | 372 tok/s |
+  | prefill @ 123k tokens | n/a | **273 tok/s** (452 s for the whole prompt) |
+  | 13-task suite, temp 0 | 13/13 in 35.7 s | 11/13 in 26.5 s |
+  | 13-task suite, temp 0.2 x3 | 13/13, 12/13, 13/13 | 11/13, 11/13, 12/13 |
+
+  The suite drop is **not** the context size. Isolation matrix, same model,
+  same server binary, only the listed variable changed (the control instances
+  ran the experts on the CPU because a second copy does not fit in the VRAM
+  the live engine holds):
+
+  | engine | diff-line-count | commit-message | h2-value-lookup |
+  |---|---|---|---|
+  | 64k + `qwen38.jinja`, MTP off | **3/3 PASS** | **3/3 PASS** | 0/3 FAIL |
+  | 128k + `qwen38.jinja`, MTP off | **2/2 PASS** | **2/2 PASS** | 0/2 FAIL |
+  | 128k + embedded template, MTP off | 0/3 FAIL | 0/3 FAIL | 0/3 FAIL |
+  | 128k + embedded template, MTP on (the engine that scored 11/13) | 0/5 FAIL | 0/5 FAIL | 0/5 FAIL |
+
+  128k and 64k behave identically; the embedded template is what breaks the
+  two strict tasks (the model answers "1 + an explanation" and wraps commit
+  messages in ``` fences, and the graders are strict). `h2-value-lookup` is
+  borderline either way - it passes only when the model answers the bare
+  value, which MTP's run-to-run nondeterminism decides.
+
+  The 123k-token prefill proves the 128k window is real and usable: 452 s
+  for 123 172 tokens at 273 tok/s, no allocation error, KV ~700 MB.
+
+## 2026-12-05
+
+### packages/macos/macos.sh: Tahoe (26.x) sync, dead keys removed
+
+- **Method.** Every `defaults write` in the script (207 lines, 191 unique
+  domain/key pairs, 181 distinct keys) was checked against the running system
+  by scanning the whole filesystem (`/System/Library`, `/System/Applications`,
+  `/Applications`, `/usr/libexec`, `/usr/sbin`) **and** the dyld shared cache
+  (`/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64h*`)
+  for the literal key string. On modern macOS the on-disk app binaries are
+  stubs — the real code is in the shared cache — so `strings` on an app bundle
+  proves nothing either way; the cache is what counts. Two traps in that
+  method, both hit here: `grep -o` with an alternation reports the *shortest*
+  alternative at a position, so `autohide` shadowed `autohide-delay` and
+  `autohide-time-modifier` and produced false "dead" verdicts (11 keys were
+  re-verified one at a time, 9 of them alive); and a key can be built at
+  runtime, so a missing literal is not proof for composed keys
+  (`NSStatusItem Visible Sound` is `"NSStatusItem Visible " + module` — macOS
+  writes it, value 18, and no binary contains the full string).
+- **Removed — no reader anywhere in macOS 26.7.3** (19 keys):
+  `dashboard-in-overlay` (Dashboard was removed in Catalina);
+  `expose-animation-duration`, `expose-group-by-app`, `mru-spaces` — the Dock
+  still reports those settings as telemetry
+  (`com.apple.dock.missioncontrol.preferences` with `auto_rearrange_spaces` /
+  `group_windows_by_application`), but no defaults key that drives them was
+  found, so they have to be set in System Settings → Desktop & Dock →
+  Mission Control; `OpenWindowForNewRemovableDisk`; `DSDontWriteUSBStores`;
+  `DUDebugMenuEnabled`, `advanced-image-options` (Disk Utility's debug menu is
+  gone); `DebugSnapshotsUpdatePolicy`, `ProxiesInBookmarksBar`,
+  `InstallExtensionUpdatesAutomatically`, `SendDoNotTrackHTTPHeader` (Safari);
+  `DisableReplyAnimations`, `DisableSendAnimations`,
+  `AddressesIncludeNameOnPasteboard` (Mail); `Apple Bitpool Min (editable)`
+  (the A2DP bitpool tweak — the Bluetooth audio stack was rewritten);
+  `Quit When Finished` (printing); `MGPlayMovieOnOpen` (QuickTime);
+  `UserHasDeclinedEnable` (Siri).
+- **Kept after re-verification** (they looked dead and are not):
+  `autohide-delay`, `autohide-time-modifier` (Dock), `askForPasswordDelay`
+  (loginwindow), `NewWindowTargetPath` (Finder), `PlainTextEncodingForWrite`
+  (TextEdit), `skip-verify-locked`, `skip-verify-remote` (diskimages),
+  `AutoUpdateRestartRequired`, `WebKitDeveloperExtrasEnabledPreferenceKey`, and
+  the three commented Sequoia tiling keys (`EnableTilingByEdgeDrag`,
+  `EnableTopTilingByEdgeDrag`, `EnableTilingOptionAccelerator` — all present in
+  the shared cache on Tahoe). `NSNavPanelExpandedStateForSaveMode2` and
+  `PMPrintingExpandedStateForPrint2` have no literal string in AppKit; they are
+  the modern names every current config writes, so they stay (inert at worst).
+- **Removed — app/verb no longer exists:** the `osascript` that quit
+  "System Preferences" (replaced by System Settings in Ventura; the bundle id
+  `com.apple.systempreferences` is unchanged, so the `NSQuitAlwaysKeepsWindows`
+  write stays), and `systemsetup -setcomputersleep Off`, which duplicated the
+  two `pmset` sleep lines and would have overridden the battery value.
+- **Added** (all verified live in the plist, types checked with
+  `defaults read-type`): Safari `AutoFillFromiCloudKeychain -bool false` — it
+  was ON, and the four legacy AutoFill keys do not cover iCloud Keychain — plus
+  the six WebKit Java / plugin / JS-window keys, which are current on Tahoe
+  and already false here. Commented alternatives were added for the menu-bar
+  modules macOS 26 maintains (FocusModes, WiFi, Bluetooth, BentoBox,
+  AudioVideoModule, VoiceControl), and the WindowManager section now lists the
+  keys Tahoe maintains but the script deliberately leaves alone
+  (`AppWindowGroupingBehavior`, `AutoHide`, `HideDesktop`,
+  `StageManagerHideWidgets`, `StandardHideWidgets`) — window management on this
+  machine is yabai's job.
+- **Header/gate** now targets macOS 26 (Tahoe) and warns on anything else.
+- **Not verified:** what replaced the 19 removed keys, if anything. The two
+  Mission Control settings are the real loss — they must be set in System
+  Settings.
+
+### packages/git/gitconfig: delta's TUI enabled
+
+- **What.** delta 0.23.0 ships `delta --tui` — an interactive git client
+  (gitu, forked by dandavison) that renders every diff with delta. The
+  config now pages those commands into it:
+
+  ```gitconfig
+  [pager]
+      diff = delta --tui
+      show = delta --tui
+      log = delta --tui
+  [sequence]
+      editor = delta --tui sequence-editor
+  ```
+
+  so `git diff`, `git show`, `git log` and `git rebase -i` are interactive
+  (`s` stages, `tab` folds, `right` opens a commit, `?` lists the keys).
+  The TUI's own settings live in `[delta]`: `commit-regex` — which must
+  match the first line of the new `[pretty] commit-format`, or the log
+  cannot be split into per-commit cursor stops — plus `log-args`,
+  `show-args` (the git log / git show the TUI runs itself), `start-folded`
+  and an `ignore-whitespace` view. The named formats are the ones from
+  delta's manual (`manual/src/tui.md`), so the TUI's log shows
+  `▸ <sha> <author> <when>` with a stat per commit.
+- **Why the alias changed.** `alias.hist` used a `--pretty=format:` of its
+  own; in the TUI that output matches no `commit-regex`, so the whole log
+  would be one cursor stop. It now uses `--pretty=commit-format` (delta's
+  manual suggests the same for a shell alias), which also drops `--graph`:
+  the TUI draws its own log.
+- **Traps, all hit while writing this.**
+  - The TUI's settings moved: a `[delta-tui]` section in git config is now
+    a hard error and the TUI refuses to start. They belong in `[delta]` (or
+    in a `[delta "feature"]` section); `delta --tui --migrate-old-config`
+    converts an old config.
+  - Anything set in `[delta]` wins over every feature, so `file-style` or
+    `commit-decoration-style` there would override the `lazygit-carakan`
+    theme. The theme keeps every style.
+  - `file-style = diffstat` (the "head each file with its stat row" trick)
+    is a TUI-only keyword — plain delta ignores it — and putting it in the
+    theme would change lazygit's diff pane, so it is set nowhere. The stat
+    rows come from `--stat` in `log-args` instead.
+  - delta does **not** honour `GIT_CONFIG_GLOBAL`: a config written to a
+    temp file is invisible to it, so "test with a temporary config" is
+    silently useless. Test against the real config.
+- **Verified.** `git config --list` shows the new keys; `delta --show-config`
+  parses the file with no unknown-option error; `delta tui --show-config`
+  reports `start-folded = true`, the three `log-args`, `show-args` and the
+  view. In a pty: `git log` and `git diff` open the TUI, `git hist` renders
+  `▸ 6445af8 Carlos Ramos 13 days ago` with per-file stat rows, and
+  `delta --tui sequence-editor` opens the todo view.
+
+### packages/git/gitconfig: the delta layout cookbook
+
+- **What.** `[delta]` in the gitconfig now ends with a commented catalogue of
+  every delta option that changes how a diff is laid out — 53 lines, one
+  alternative value each, grouped as shape / file header / hunk header /
+  line styles / commit header / colours / extras / grep and blame. They are
+  comments, so nothing is active until a line is uncommented: the point is to
+  A/B them by hand, one at a time.
+- **All on the custom theme.** The catalogue never replaces the theme: the
+  `lazygit-carakan` feature stays in force, and an uncommented line in
+  `[delta]` overrides just that one key of the theme, because a setting in
+  `[delta]` wins over every feature. The theme file itself is untouched, so
+  lazygit's rendering is unaffected by anything tried here.
+- **Values are checked, not guessed.** Every option name and every example
+  value was validated against the installed delta 0.23.0
+  (`delta --show-config` for the name list, then one `delta <option> --show-config`
+  per example). Four of the first drafts were wrong and are corrected in the
+  file: `line-fill-method` takes `spaces`/`ansi` (not `tabs`), `relative-paths`
+  is a flag with no value, `true-color` takes `auto|always|never` (not a
+  boolean), and `on` is not a style attribute (`bold black green`, not
+  `bold black on green`).
+- **Not included on purpose:** `commit-decoration-style` and the file-header
+  styles from the pasted example — they belong to the theme, and setting them
+  in `[delta]` would silently override it.
+
+---
+
+## 2026-12-04
+
+### zsh autosuggestions: deja cannot run on macOS 26 — back to zsh-autosuggestions
+
+- **Symptom.** No ghost text while typing, silently — and Tab completion
+  (`fzf-completion`) kept working, which is why it read as "completion is
+  broken" for so long.
+- **Cause.** The autosuggestion engine was deja, and its binary cannot be
+  loaded by dyld on macOS 26.7.3: `dyld: __DATA_CONST segment missing
+  SG_READ_ONLY flag in /usr/local/Cellar/deja/0.4.2/bin/deja`, exit 134 on
+  every invocation (`--version`, `init`, `status`). The segment really lacks
+  the flag (`otool -l` → `flags 0x0`), the binary is unsigned, and ad-hoc
+  signing a copy does not help. So `deja init zsh` never bootstraps, the
+  daemon never starts, `~/.local/share/deja/sock` never appears, and the
+  cached `~/.local/share/deja/init.zsh` (7 Sep) degrades to a silent no-op —
+  no error on stderr, just no suggestions.
+- **No upgrade path.** v0.4.2 is the newest release upstream has
+  (`geo-fer/deja`, published 2026-09-07, repo last pushed 2026-10-26), the
+  tap's formula ships exactly that prebuilt binary, and Homebrew 7.0.17
+  refuses to load the tap (`Refusing to load formula geo-fer/deja/deja from
+  untrusted tap`), so `brew upgrade` cannot even see it. deja is not in the
+  Brewfile; the keg stays installed and unused.
+- **Fix.** `packages/sh/zshrc` now sources
+  `~/.oh-my-zsh/custom/plugins/zsh-autosuggestions/zsh-autosuggestions.plugin.zsh`
+  **after** zsh-patina, in the block deja used to occupy — same load-order
+  reason as before (patina's repaint wipes the ghost text when patina is
+  loaded last), re-verified with zsh-autosuggestions on 2026-12-04. The
+  `ZSH_AUTOSUGGEST_*` exports at the top of the file (highlight
+  `fg=#8e8a70,bold,italic`, strategy `match_prev_cmd history completion`,
+  `USE_ASYNC`) were already there and drive it; nothing rebinds Tab, so it
+  stays on `fzf-completion`. The `DEJA_*` exports are gone.
+- **Verification.** In a real pty running the full config: typing `git check`
+  draws the `checkout` ghost with no dyld or stderr noise, and `git ch` + Tab
+  still completes. Before the change the same test drew no ghost at all, and
+  `deja --version`/`deja init zsh`/`deja status` all exited 134.
+
+### fzf: the checker's 7 false failures, and the 0.75.0 audit
+
+- **Symptom.** `packages/fzf/check-fzf.sh` failed with 7 problems — four
+  actions and three events "not supported by fzf 0.75.0" — on a config that
+  works.
+- **Cause.** The action/event probes started fzf *interactively with no tty*
+  (`printf '' | fzf --bind ...`) and used the exit status as the verdict. fzf
+  exits 2 when it has no terminal to draw on, so every bind looked rejected,
+  including ones fzf accepts. In filter mode fzf never opens the UI and needs
+  no tty: a bind it accepts exits 1 (the bogus query matches nothing), one it
+  rejects exits 2 with `unknown action: ...` / `unsupported key: ...` on
+  stderr (an event sits in the key position, hence "unsupported key").
+- **Fix.** The probes now run in `--filter` mode and decide from rc 2 *or* a
+  rejection word on stderr, and they drop every inherited `FZF_*` option
+  variable so the verdict cannot depend on the shell that ran the script (the
+  per-set parse probe drops the other `FZF_*` variables for the same reason).
+  Two **negative controls** were added: fzf must reject a deliberately bogus
+  action and a deliberately bogus event. If it does not, the script fails with
+  "probe control … cannot be trusted" instead of printing "available" for
+  everything — an fzf that silently ignored binds would otherwise turn the
+  whole check into a lie.
+- **Verified.** Real run from a zsh with every `FZF_*` variable set:
+  `OK: fzf 0.75.0 accepts every option this repo's config uses`, exit 0, both
+  controls reporting a rejection, 4 actions + 3 events available, POSIX
+  portability unchanged. Mutation test on a copy of the config (invalid
+  border style, `--border` + `--popup`, unknown action in a bind) reports
+  failures; blind-probe test with a fake `fzf` that ignores binds makes both
+  controls fail loudly.
+- **Trap recorded.** fzf stops at the *first* parse error in a set, so a set
+  with two problems reports one — fix and re-run.
+- **0.75.0 audit.** fzf 0.75.0 (2026-11-07) is the newest release *and* the
+  installed one, so there was nothing to upgrade. The config already uses
+  what 0.75.0 added that applies to it: the
+  `{change,transform,bg-transform}-info-command` actions, wired as the
+  opt-in `alt-i` / `alt-u` toggles. The `nth`-family semantic changes do not
+  apply — no `nth` action is used. The header comment claimed the floor also
+  rested on `--id-nth`, `every(N)/FZF_IDLE_TIME` and the 0.74 floating pane;
+  none of those is used (the floating pane is deliberately excluded because
+  of the `--border` + `--popup` rule), so the comment now lists only what the
+  file actually uses and names `change-info-command` (0.75.0) as what sets
+  the floor. `packages/fzf/check-fzf.sh` carries the same correction.
+
+---
+
+## 2026-11-29
+
+### yabai 7.3.6 → 7.3.7
+
+- **Why.** The fork's newest release fixes a layout gap: when an app hides a
+  window instead of closing it (`orderOut:` — Slack, Signal and other Electron
+  apps when you close the window without quitting), yabai kept the window in
+  the tiling tree, so the layout kept a hole. 7.3.7 untiles ordered-out
+  windows on the WindowServer visibility-off notification and re-tiles them
+  when they come back.
+- **Install (verified, no guesses).** The release tarball
+  `yabai-v7.3.7.tar.gz` matched the published `.sha256`
+  (`d86ef0e2…c599f`) *and* the digest GitHub's API reports for the same
+  asset; the extracted `archive/bin/yabai` matched the API digest of the
+  bare `yabai` asset (`b8f59d2c…e9c321`), which is also the digest the
+  sudoers rule has to pin. Old binary backed up to
+  `~/.local/state/yabai/yabai-v7.3.6.bak` (chain: 7.3.1, 7.3.3, 7.3.5,
+  7.3.6), new one installed with `install -m 755`.
+- **The root step.** `/etc/sudoers.d/yabai` pins the sha256 of
+  `/usr/local/bin/yabai`, so `yabairc`'s `sudo yabai --load-sa` fails after
+  the swap until the rule is re-pinned — and without the scripting addition
+  the window manager is deaf (no window events, no borders, no opacity, no
+  shadows, no mouse handling). The rule was re-pinned to the new digest
+  *before* the daemon was restarted; `sudo -n /usr/local/bin/yabai --load-sa`
+  then ran without a password, which is the proof that the pinned digest
+  matches the installed binary. (The password itself is the user's; the
+  update script pinned both digests during the swap and rewrote the rule to
+  the 7.3.7 digest alone afterwards.)
+- **Restart.** `launchctl kickstart -k gui/501/com.asmvik.yabai`.
+  `yabairc` ran again ("yabai configuration loaded.."), the rules were
+  re-added (21, no duplicates), the `border_*` signals were re-armed, and
+  the borders daemon came back with the same arguments
+  (`borders width=3.0 hidpi=off …`).
+- **State after the upgrade.** `yabai --version` → `yabai-v7.3.7`;
+  `yabai -m query --windows` → 35 windows, 8 spaces; the SA socket is still
+  held by the Dock (`lsof -U | grep yabai-sa`); `yabai.err.log` gained no
+  new lines (its last entries are from 28 Nov).
+- **Docs fixed while here.** `README.md` still said **v7.3.1** with a stale
+  digest, pointed at `config/yabai/` (the real path is `packages/yabai/`),
+  and gave upgrade steps that skip the sudoers re-pin — following them
+  would have killed the scripting addition. It now points at `AGENTS.md` §4.
+  `AGENTS.md` §4 (version, digest, payload note), the app bundle's
+  `Info.plist` (7.3.7) and the agent plist's comment were updated too.
+
+### delta 0.23.0 — already current, no change
+
+- 0.23.0 (28 Nov) is the newest release and the installed version. The
+  config parses without warnings (`delta --show-config`, empty stderr).
+  0.22.0's breaking change concerns the *TUI* config only
+  (`delta --tui --migrate-old-config`); this machine uses neither the TUI nor
+  a TUI config, so nothing to migrate. 0.23.0's other changes are TUI-side
+  (merge-conflict display, diffstat file headers) and the `file-style`
+  `diffstat` header is a look change, not a fix — left alone.
+
+### bat 0.27.0 — one config change
+
+- 0.27.0 is the newest release and the installed version, so the only work
+  was the config: **`--sanitize=auto`** (bat's default is `never`). In a
+  terminal it replaces terminal-active control bytes (escape, cursor moves,
+  beep) and bidi/zero-width characters with U+FFFD, so a file with hostile
+  content cannot spoof the terminal (Trojan-Source); piped output stays
+  byte-exact because `auto` only sanitizes an interactive terminal. Verified
+  with a pty (the ESC byte became U+FFFD) and with a pipe (unchanged); a
+  normal file is unaffected.
+
+---
+
+## 2026-11-27
+
+### lazygit-ai: snapshot + read-only local agent with a read budget
+
+- **Symptom.** `Ctrl+G` / `Ctrl+C` in lazygit failed on longer staged diffs.
+  `bin/lazygit-ai` posted `git diff --cached --diff-filter=M` as one
+  `chat/completions` user message; past the model's 32k-token context the
+  server refused and the command died. Added files were names only.
+- **New shape.** The diff is never sent. The script writes a private
+  snapshot (`mktemp -d`, 0700, removed on exit) and starts the local agent
+  (`omp`) in it with `--no-tools --tools read,grep,glob`:
+  - `DIGEST`, one read (≤ 300 lines): the last 10 commit subjects, one row
+    per staged file (status, +adds, −dels, patch lines, patch file, path)
+    and the start of every patch - changed lines only: 40 per file up to 5
+    files, 12 at 20 files, 4 at 44, none past about 140.
+  - `NNNN.patch`: one file's complete staged diff; lines over 500
+    characters are cut with `...[+N chars]`.
+  - `packages/lazygit/prompt` is the agent's system prompt.
+- **Few, bounded calls.** `omp -p` ends when the model decides, and this
+  one does not: traced runs show 31 tool calls with 30 on one file, and 11
+  calls on one patch with five on the same line range. The script now
+  drives `omp --mode rpc`: it counts `tool_execution_end` events and past
+  `LAZYGIT_AI_MAX_READS` (5) sends `abort_and_prompt` - stop reading,
+  answer now - at most twice, within `LAZYGIT_AI_TIMEOUT` (180 s). stdin
+  carries RPC commands only. The default budget is one read for `DIGEST`,
+  three patches as the prompt allows, one spare.
+- **What each step bought** (real model: ToshLLM 0.88.1 serving
+  Qwen3.8-27B-Uncensored-IQ2_M at 32k context on an RX 6800 XT; "big" is a
+  44-file, 61k-line, 5.3 MB staged diff with a 15k-character line):
+
+  | Design | 4 files | big |
+  |---|---|---|
+  | `MANIFEST` + `HISTORY` + `patches/`, `omp -p`, free exploration | 6 tool calls, 11–13 s | 1 of 3 finished (53 s, 9 calls); one made 31 calls, 30 on the minified line, and hit `--max-time 300`; one hit 4 auto-compactions and never answered (347 s) |
+  | history merged into `MANIFEST`, long lines cut, through the script | draft written | 2 of 2 dead at the 180 s deadline; a trace of the same layout finished in 33 s |
+  | `DIGEST` of two pages (551 lines) | draft in 37 s, opened with a preamble | dead at the 180 s deadline; trace: page 1 only, then 11 calls on one 528-line patch, answered at 136 s |
+  | `DIGEST` on one page (264 lines) + RPC read budget | **draft 16–17 s after `Ctrl+G`, inside lazygit** | budget 6: **134 s, draft written**; budget 1: **40 s, draft written** (`read DIGEST` → abort → answer, three requests to the server) |
+
+- **Reply cleanup.** About one real reply in eight opens with a sentence
+  about the changes despite "no preamble"; lazygit makes that sentence the
+  commit summary. The script drops everything before the first line in
+  conventional-commit form - a preamble never starts with one, not even
+  when it quotes a subject - and keeps a message with no such line whole.
+  Think blocks and a wrapping code fence are stripped as before.
+- **Draft bytes match lazygit's own.** lazygit 0.66.3 stores the preserved
+  message as summary + `\n` + description, no trailing newline
+  (`SplitPreservedCommitMessage`, `commit_message_context.go`); the script
+  used to add one. `commit` mode now also removes a draft left by an
+  earlier `message` run, which lazygit would pre-fill into the next `c`.
+- **Model selection.** Default: whatever llama-server serves at
+  `LAZYGIT_AI_URL` (ToshLLM, `http://127.0.0.1:8080/v1`), read from
+  `/v1/models` and selected as `llama.cpp/<id>` - ToshLLM reports the
+  loaded GGUF path, which is also what omp's implicit `llama.cpp` provider
+  discovers. `LAZYGIT_AI_MODEL=provider/id` is any selector omp knows and
+  skips the server (`llama-pi/qwen3.8-pi`); a bare name is that server's
+  model id. A rejected key (401/403) is reported as such, not as a dead
+  server. The key reaches omp through `LLAMA_CPP_API_KEY`.
+- **Traps, each paid for once.**
+  - omp's compaction defaults are tuned for 200k windows: in 32k they fire
+    near 16k tokens and keep 20k of recent messages, so nothing is
+    reclaimed and the model starts over. Per-run overlay (`--config`):
+    `compaction.thresholdTokens: 22000`, `keepRecentTokens: 4000`.
+  - A 15k-character diff line makes the read tool report ~500 pseudo-lines,
+    and the model pages through them. Cut at 500.
+  - A two-page digest was read to line 300 and never continued. One page.
+  - The read tool resolves `0005.patch` to `patches/0005.patch` by suffix
+    match, so a wrong path does not fail loudly.
+  - `set -e` reaches the background wrapper: a failing agent exit skipped
+    the line that records the exit code, and the poll loop then waited for
+    the deadline. `cmd && echo 0 >rc || echo $? >rc`.
+  - The result can land during the loop's last sleep; re-read it after the
+    loop, or a fast agent is reported as "failed (exit 0)".
+  - `pkill` and `wait` return non-zero on the timeout path; guard them or
+    `set -e` exits with the wrong message.
+  - Finished background jobs are reaped in bash and dash alike (`kill -0`
+    fails), so the rc file carries the code, not liveness.
+  - The check's oracle must ignore the user's gitconfig
+    (`GIT_CONFIG_GLOBAL=/dev/null`): this machine's `diff.context = 1` made
+    line counts differ from the script's scrubbed run.
+  - Rename detection needs more than 50 % similarity: a fixture that
+    changed the long line of a 3-line file showed as delete + add.
+  - Editing a shell script while it runs corrupts that run: a header
+    comment edit mid-run produced `AGENT_RC: unbound variable` in flight.
+  - ToshLLM starts llama-server with `--api-key` on its command line, where
+    `ps` shows it to every local process.
+- **Verification.**
+  - `packages/lazygit/check-lazygit-ai.sh` (new: a fake `omp` that speaks
+    the RPC protocol, a fake `curl`, a scrubbed `env -i`, throw-away
+    repos). RED against the old script: 34 failed, 25 passed. Final: **98
+    passed, 0 failed.** It covers the guards, RPC-only stdin, the read-only
+    tool list, the server handshake and key handling, snapshot bytes
+    (patches byte-identical to `git diff`), digest rows and size, the first
+    commit, the 40k-line diff with a 15k-character line, the read budget
+    (under, over, lowered, stubborn to the deadline, provider error), the
+    reply cleanup, failure paths leaving no draft, workspace cleanup,
+    `commit` mode, and the prompt/digest contract.
+  - Real model: the table above. lazygit 0.66.3 driven in a pty (private
+    tmux server, `-f /dev/null`): `Ctrl+G` → draft on disk 16–17 s later →
+    `c` opens the panel with the summary and the four bullets filled in.
+  - Not measured: line coverage (no shell coverage tool here); the suite's
+    sections map one to one onto the script's branches. The budget tests
+    were written together with the RPC driver: their RED was the model
+    (three runs dead at the 180 s deadline), not the suite.
+- **Process notes.** The TDD evidence lives here (this repo's convention),
+  not in a separate report; no checkpoint commits (`AGENTS.md` §0). The
+  early designs were probed with repeated real-model runs on the big
+  fixture - about twenty agent runs, heavy for a 27B model on a 16 GB GPU.
+  The user asked for fewer and smaller calls; that is what the digest and
+  the budget deliver (one read plus the answer for a handful of files), and
+  the final design was confirmed with three small runs.
+- **Docs.** `lazygit_usage.md` (AI section, env table), `config.yml`
+  command texts, `AGENTS.md` §5 (read-only rule, RPC, overlay).
+
 ## 2026-11-26
 
 ### oh-my-zsh core + every custom plugin

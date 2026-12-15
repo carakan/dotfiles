@@ -124,11 +124,12 @@ looks arbitrary, the changelog has the incident behind it.
 ## 4. yabai / skhd
 
 - **Manual install, checksummed**, at `/usr/local/bin/yabai`; brew must not
-  own it. Installed: **v7.3.6**, sha256
-  `385e0abafd4552d991e96f83c512a64d18dbc4022787993c223f8f5722044201`,
-  scripting-addition payload **2.1.39** (unchanged from 7.3.5 — the release
-  notes state no `--load-sa` re-sign is needed when coming from 7.3.5, but the
-  *running* daemon still needs the payload loaded again after a restart).
+  own it. Installed: **v7.11.0**, sha256
+  `d26608ffb552d504aa88caf457f2bfe0d7d6c6284eb8173639b4de60422e20a8`,
+  scripting-addition payload **2.1.41** (bumped from 2.1.40 in 7.11.0 — the
+  release notes state no `--load-sa` re-sign is needed when coming from
+  7.3.4+, but the *running* daemon still needs the payload loaded again after
+  a restart).
 - **Upgrade procedure** (root step included, order matters):
   1. download the release tarball + `.sha256`, verify it, and cross-check the
      inner binary against the digest GitHub reports for the bare `yabai` asset;
@@ -226,19 +227,28 @@ looks arbitrary, the changelog has the incident behind it.
   bodies must be **POSIX** (`$SHELL -c`, dash-safe: `[ … ]`, quoted
   `$FZF_QUERY`). `--border` and `--popup` must never both be set (every picker
   dies silently). Keep the `FZF_DEFAULT_OPTS` terminator byte-exact.
-  Run `packages/fzf/check-fzf.sh` after any fzf upgrade or bind edit.
-- **zsh**: deja (autosuggestions) is sourced **after** zsh-patina in
-  `packages/sh/zshrc` — patina repaints the line and erases the ghost text,
-  and omz's plugin order cannot express this. Keep the `DEJA_*` vars beside
-  the integration. p10k theme `packages/sh/pk10.zsh` (symlinked to
-  `~/.p10k.zsh`): no `context` element, element is `vcs`, and the gitstatus
-  plugin must start **before** `oh-my-zsh.sh`;
+  Run `packages/fzf/check-fzf.sh` after any fzf upgrade or bind edit: its
+  action/event probes ask fzf's own parser in `--filter` mode (an interactive
+  probe without a tty exits 2 even for a bind fzf accepts — that bug produced
+  7 false failures) and carry negative controls, so a failing `probe control`
+  line means the probe is blind, not that the config is wrong.
+- **zsh**: the ghost-text autosuggestions are **zsh-autosuggestions**, sourced
+  **after** zsh-patina in `packages/sh/zshrc` — patina repaints the line and
+  erases the ghost text, and omz's plugin order cannot express this, so on
+  Darwin it is sourced by hand at the end of the file and the `ZSH_AUTOSUGGEST_*`
+  exports at the top drive it. **deja is dead here** (2026-12-04): its 0.4.2
+  release binary — the newest upstream has — cannot be loaded by dyld on
+  macOS 26 (`__DATA_CONST segment missing SG_READ_ONLY flag`, exit 134), and
+  Homebrew 7.0.17 refuses to load its tap, so there is no upgrade path; the
+  keg stays installed and nothing sources it. p10k theme `packages/sh/pk10.zsh`
+  (symlinked to `~/.p10k.zsh`): no `context` element, element is `vcs`, and the
+  gitstatus plugin must start **before** `oh-my-zsh.sh`;
   `POWERLEVEL9K_DIR_MAX_LENGTH=0` (fish-style shortening).
   **Updating the stack:** oh-my-zsh has no tagged releases — `master` is the
   release, so `git -C ~/.oh-my-zsh pull --ff-only` is the update. The
   third-party clones under `~/.oh-my-zsh/custom/{plugins,themes}` are pulled
   the same way (zsh-completions, zsh-syntax-highlighting, zsh-autosuggestions,
-  alias-tips, deja, powerlevel10k). Nothing here is managed by the repo, so
+  alias-tips, powerlevel10k). Nothing here is managed by the repo, so
   a bump is machine state only — but if the **gitstatus daemon** in
   `~/.cache/gitstatus/` ever stops matching p10k's
   `gitstatus/usrbin/gitstatusd` (compare sha256), copy it over or the prompt
@@ -268,13 +278,47 @@ looks arbitrary, the changelog has the incident behind it.
   only, no pixel protocols; `bin/clipcopy` is the tmux↔system clipboard sink.
 - **mosh is forbidden with Termius** — the client sends no terminal type,
   mosh-server clamps to 8 colours and loses scrollback. Do not retry.
-- **delta 0.21.2 + lazygit 0.66.3** (`packages/git/gitconfig`,
+- **delta 0.23.0 + lazygit 0.66.3** (`packages/git/gitconfig`,
   `packages/lazygit/config.yml`, `packages/delta/themes.gitconfig`): delta is
   git's pager via `--features=lazygit-carakan`, the only locally defined theme.
   lazygit ignores unknown features silently, so a typo there downgrades the
   renderer without an error. Renderers template `--{{colorScheme}}` and gate
   `--side-by-side` on `{{if gt .width 140}}`. `[delta] hyperlinks = true`.
   `git.diffContextSize: 1` mirrors `[diff] context = 1`.
+  **delta's TUI is on** (delta >= 0.22): `[pager] diff/show/log = delta --tui`
+  plus `[sequence] editor = delta --tui sequence-editor`, so `git diff`,
+  `git show`, `git log` and `git rebase -i` open the interactive client (gitu).
+  Its settings live in `[delta]` — a `[delta-tui]` section is now a hard error
+  — and `commit-regex` must match the first line of the `[pretty]`
+  commit formats, or the TUI cannot split the log into per-commit stops.
+  Keep the theme's styles in the theme: anything set in `[delta]` wins over
+  every feature, so `file-style` or `commit-decoration-style` there would
+  override `lazygit-carakan`. The `diffstat` keyword of `file-style` is
+  TUI-only (plain delta ignores it) and belongs in neither the theme nor
+  `[delta]` — in the theme it would change lazygit's diff pane.
+  `packages/git/gitconfig` also carries a commented **layout cookbook**:
+  every delta option that changes the diff layout, one alternative value
+  per line, to A/B on top of the theme — uncomment one line at a time.
+- **lazygit-ai is read-only by construction** (`bin/lazygit-ai`,
+  `packages/lazygit/prompt`, `packages/lazygit/check-lazygit-ai.sh`): the
+  staged diff never goes to the model. The script writes `DIGEST` (recent
+  subjects, one row per file, the start of every patch, kept to one
+  300-line read) plus one `NNNN.patch` per file into a private temp
+  directory and starts `omp --mode rpc` there with
+  `--no-tools --tools read,grep,glob`. Never add `bash`, `edit` or `write`
+  to that list - a local model running from inside lazygit must not be able
+  to touch the index - and never pass diff text on argv or stdin again.
+  Keep the run on RPC, not `omp -p`: the script counts finished tool calls
+  and aborts the turn past five (`LAZYGIT_AI_MAX_READS`), because this
+  model does not stop on its own. Keep the omp overlay
+  (`compaction.thresholdTokens: 22000`, `keepRecentTokens: 4000`): with
+  omp's defaults a 32k window compacts at about 16k tokens, reclaims
+  nothing, and the agent loops. Keep diff lines cut at 500 characters and
+  the digest on one page - the model never asked for a second. The default
+  model is whatever llama-server serves at `LAZYGIT_AI_URL` (ToshLLM,
+  :8080); `LAZYGIT_AI_MODEL=provider/id` selects any model omp knows
+  instead. Run the check script after any edit to the script or the prompt;
+  it needs no model.
 
 ## 5b. Neovim / vim
 
@@ -347,6 +391,93 @@ Rules:
   **0**.
 - Platform-specific config stays in `packages/<tool>/` or the
   `install-<os>.yaml` files, never in a shared config.
+- **`packages/macos/macos.sh` is a Tahoe (26.x) script.** After a macOS upgrade,
+  re-check its keys before trusting it: a key with no reader left is an inert
+  write, not a broken machine, and it silently reverts the setting. The method
+  and the 2026-12-05 findings are in `CHANGELOG.md`; the short version is grep
+  the literal key across `/System/Library`, `/System/Applications`,
+  `/Applications`, `/usr/libexec`, `/usr/sbin` **and** the dyld shared cache
+  (`/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_*`)
+  — the on-disk app binaries are stubs, the cache holds the real code. Two
+  traps: `grep -o` with an alternation reports the shortest match, so a shorter
+  key hides a longer one (`autohide` hides `autohide-delay`), and a key can be
+  composed at runtime (`NSStatusItem Visible <module>`), so a missing literal
+  is not proof on its own.
+
+## 8. Local model server (ToshLLM)
+
+- The local model server is the llama-server bundled with ToshLLM
+  (`/Applications/ToshLLM.app/Contents/Resources/bin/llama-server`, build
+  b13071) on `127.0.0.1:8080`; its API key is in `~/.config/toshllm/api-key`
+  (`TOSHLLM_API_KEY` overrides it). `bin/lazygit-ai` talks to it.
+- Engine profiles live in the app's defaults domain `dev.engel.toshllm` (key
+  `profiles`, a JSON array). The repo copy is
+  `packages/toshllm/profiles/<name>.json`; install it with
+  `packages/toshllm/install-profile.sh` (idempotent, backs the plist up to
+  `~/.local/state/toshllm/`). **The app reads its defaults at launch**:
+  restart ToshLLM *and* restart the engine - the command line is built when
+  the engine starts - for a profile to take effect.
+- `packages/toshllm/profiles/qwen4.json` is the tuned profile for the local
+  Qwen4-35B-A3B (MoE): the 12 GB sparse `per_layer_token_embd` table is
+  pinned to CPU, the experts live in VRAM (`ncmoe 24` + `--moe-cache-mib`),
+  the RAM prompt cache is back on and MTP drafts use `greedy`. It runs with a
+  **128k context** (`ctx 131072`): the GGUF declares 1M native and the hybrid
+  KV costs ~5.4 KB/token, so the window is nearly free. The reasoning and the
+  measurements behind every value are in `CHANGELOG.md` 2026-12-08.
+- Measured with that profile at 128k: decode **32.0 tok/s**, prefill **481 tok/s**
+  at 8.7k ctx, **372 tok/s** at 30k and **273 tok/s** for a 123k-token prompt
+  (452 s, the window is real). The 13-task suite lands on 11-13/13 depending
+  on the run - MTP makes temp-0 output nondeterministic, so one low pass is
+  not a regression. A number only means something after a restart + re-bench.
+- **The `qwen4` profile pins `--chat-template-file
+  /Users/carakan/.dotfiles/packages/toshllm/templates/qwen4.jinja` on
+  purpose.** That file is the vendor's own Qwen4 template (extracted from the
+  GGUF) with four documented changes - its header lists them: no
+  "Reasoning effort is set to off." notice, the empty think block closed as
+  `<think>\n\n</think>\n\n`, JSON-string tool arguments rendered instead
+  of raising, and conflicting thinking settings resolved instead of raised
+  (the vendor template raises, and llama.cpp turns that into an HTTP 500 for
+  every request that carries a `reasoning_effort` while the server runs
+  with `--reasoning off`). The model's *embedded* template makes llama.cpp
+  inject that notice and the model then answers in a chatty, markdown-flavoured
+  way (strict tasks fail every time); the pinned one scores 13/13 on the
+  strict-format suite. Traps: a per-request `chat_template` is **ignored** by
+  this llama.cpp build, so templates can only be A/B'd by restarting the
+  server (the template is read when the engine starts, so a template edit
+  needs an engine restart); the pinned path applies to whatever model the
+  profile loads, so
+  re-check it after a model swap; and the app writes its cached defaults back
+  on quit - install a profile *after* quitting the app, then relaunch it.
+- **The `qwen4` profile runs llama.cpp's Dynamic MoE** (`--dynamic-moe on` in
+  `extraArgs`, and the profile also sets the app's *own* switch -
+  `autoKVMode=dmoe`, `dynamicMoe`/`dynamicMoEEnabled=true` - so the engine
+  panel shows "Dynamic MoE" instead of off; the panel shows the app's field,
+  never the flags it ends up passing). The planner keeps every expert in RAM
+  and caches a hot slice in VRAM: worth ~48% decode, 1.6x on the task suite,
+  and it makes a 256k window free (second profile `qwen4-256k`). Two traps:
+  `--no-mmproj-offload` makes the planner refuse to load the model
+  ("NO_SAFE_FALLBACK"), and at 512k it drops the MTP head.
+  Measurements and the rejected flags are in `CHANGELOG.md` 2026-12-08.
+- **omp reaches the local model through the registry entry `local/sonic`.**
+  `~/.omp/agent/models.yml` is rendered by `packages/omp/install-models.sh`
+  from the tracked template `packages/omp/agent/models.yml.template`; the
+  script injects the server's API key from `~/.config/toshllm/api-key`, so
+  no secret lives in the repo (the previous file is backed up to
+  `~/.local/state/omp/`). The template declares a `local` provider for
+  ToshLLM's server (`http://127.0.0.1:8080/v1`) with one model, id
+  `sonic` - the Qwen4-35B-A3B that the `qwen4` profile serves.
+  `modelRoles.tiny` and `modelRoles.commit` in
+  `packages/omp/agent/config.yml` point at `local/sonic`, and
+  `task.agentModelOverrides.sonic` is `@tiny`, so the `sonic` agent runs on
+  the local model and `/models` lists it. The provider only answers while
+  ToshLLM's engine runs (the app owns it).
+- **omp's UI writes break `~/.omp/agent/config.yml`'s symlink** (it writes a
+  temp file and renames it), so the live config silently drifts from the
+  repo copy and becomes a regular file. After editing the config in omp's
+  UI, copy it back into `packages/omp/agent/config.yml` and re-link it.
+  A delegation that "works" proves nothing about which model a subagent
+  used: check `resolvedModel` in the session file
+  (`~/.omp/agent/sessions/<project>/*.jsonl`).
 
 ## Gotchas that bite outside their section
 

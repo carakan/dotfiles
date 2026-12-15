@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
 
 # ~/.macos — https://mths.be/macos
-# Modernized for macOS Sequoia (15.x)
-# Last Sequoia sync: 2026-07
+# Modernized for macOS Tahoe (26.x)
+# Last Tahoe sync: 2026-12
 
 # Strict mode: exit on error, undefined vars are bugs, pipelines propagate failures
 set -euo pipefail
 
-# Warn (don't abort) if running on a macOS other than Sequoia
+# Warn (don't abort) if running on a macOS other than Tahoe
 MACOS_VER="$(sw_vers -productVersion)"
-if [[ "${MACOS_VER}" != 15.* ]]; then
-	echo "Warning: this script is tuned for macOS 15 (Sequoia), detected ${MACOS_VER}." >&2
+if [[ "${MACOS_VER}" != 26.* ]]; then
+	echo "Warning: this script is tuned for macOS 26 (Tahoe), detected ${MACOS_VER}." >&2
 	echo "Some keys may differ on other releases. Continuing anyway..." >&2
 fi
 
 # Close any open System Settings panes to prevent override conflicts
+# [REMOVED 2026-12: the second osascript targeted System Preferences, which
+#  macOS replaced with System Settings in Ventura. The bundle id is unchanged
+#  (com.apple.systempreferences), so the NSQuitAlwaysKeepsWindows write
+#  further down is unaffected.]
 osascript -e 'tell application "System Settings" to quit' 2>/dev/null || true
-osascript -e 'tell application "System Preferences" to quit' 2>/dev/null || true
 
 # Ask for the administrator password upfront
 sudo -v
@@ -60,7 +63,9 @@ defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
 defaults write NSGlobalDomain NSDocumentSaveNewDocumentsToCloud -bool false
 
 # Automatically quit printer app once the print jobs complete
-defaults write com.apple.print.PrintingPrefs "Quit When Finished" -bool true
+# [REMOVED 2026-12: the key "Quit When Finished" has no reader anywhere in
+#  macOS 26 — not in the dyld shared cache, not on disk — so the write was
+#  inert and the setting has no defaults key any more.]
 
 # Disable the "Are you sure you want to open this application?" dialog
 # Disables quarantine warnings for downloaded applications
@@ -121,7 +126,7 @@ defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
 
 ###############################################################################
-# Privacy: Apple Intelligence, Siri & ads (Sequoia 15+)                       #
+# Privacy: Apple Intelligence, Siri & ads (Tahoe 26+)                         #
 ###############################################################################
 
 # Apple Intelligence
@@ -131,9 +136,10 @@ defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
 #  Intelligence & Siri restrictions. The Siri keys below ARE documented.]
 
 # Disable Siri
+# [REMOVED 2026-12: `UserHasDeclinedEnable` — no reader in macOS 26; the two
+#  keys below are the ones Siri still reads.]
 defaults write com.apple.assistant.support "Assistant Enabled" -bool false
 defaults write com.apple.Siri StatusMenuVisible -bool false
-defaults write com.apple.Siri UserHasDeclinedEnable -bool true
 
 # Disable personalized Apple advertising
 # [NEW: System Settings → Privacy & Security → Apple Advertising]
@@ -160,9 +166,10 @@ defaults -currentHost write NSGlobalDomain com.apple.trackpad.enableSecondaryCli
 # Disable "natural" (Lion-style) scrolling - use traditional direction
 defaults write NSGlobalDomain com.apple.swipescrolldirection -bool false
 
-# Increase sound quality for Bluetooth headphones/headsets
-# Forces a higher minimum bitpool for A2DP audio
-defaults write com.apple.BluetoothAudioAgent "Apple Bitpool Min (editable)" -int 40
+# [REMOVED 2026-12: the A2DP bitpool tweak. "Apple Bitpool Min (editable)" is
+#  not read anywhere in macOS 26 — the Bluetooth audio stack was rewritten and
+#  the old agent preference is inert. Nothing replaces it: the codec is
+#  negotiated automatically now.]
 
 # Enable full keyboard access for all controls (e.g. Tab in modal dialogs)
 # Mode 3 = Full keyboard access with Tab and arrows
@@ -201,6 +208,8 @@ sudo systemsetup -settimezone "America/La_Paz" > /dev/null 2>&1 || true
 ###############################################################################
 
 # Enable lid wakeup (wake when opening MacBook)
+# [NOTE: no-op on this Mac Pro — a desktop has no lid. Kept so the script
+#  stays correct on a portable.]
 sudo pmset -a lidwake 1
 
 # Restart automatically on power loss
@@ -208,6 +217,7 @@ sudo pmset -a autorestart 1
 
 # Restart automatically if the computer freezes
 # [FIXED: Added error suppression - may fail with -99 on modern macOS]
+# [NOTE: no pmset equivalent — systemsetup is the only way to set this]
 sudo systemsetup -setrestartfreeze on > /dev/null 2>&1 || true
 
 # Sleep the display after 15 minutes
@@ -217,15 +227,16 @@ sudo pmset -a displaysleep 15
 sudo pmset -c sleep 0
 
 # Set machine sleep to 5 minutes on battery
+# [NOTE: no-op on this Mac Pro — no battery. Kept for portability.]
 sudo pmset -b sleep 5
 
 # Set standby delay to 24 hours (default is 1 hour)
 # Delay before system goes into standby mode
 sudo pmset -a standbydelay 86400
 
-# Never go into computer sleep mode
-# [FIXED: Added error suppression - may fail with -99 on modern macOS]
-sudo systemsetup -setcomputersleep Off > /dev/null 2>&1 || true
+# [REMOVED 2026-12: `systemsetup -setcomputersleep Off`. It duplicated the two
+#  pmset sleep lines above (and would have overridden the battery value);
+#  pmset is the current mechanism and already reports `sleep 0` on AC here.]
 
 # Hibernation mode: 0=disable hibernation (faster sleep), 3=copy RAM to disk
 # [MODIFIED: Removed sleepimage cleanup - can cause issues on APFS volumes]
@@ -258,7 +269,7 @@ defaults write com.apple.screencapture show-thumbnail -bool false
 defaults write NSGlobalDomain AppleFontSmoothing -int 1
 
 ###############################################################################
-# Window Manager & Stage Manager (Sequoia 15+)                               #
+# Window Manager & Stage Manager (Tahoe 26+)                                  #
 ###############################################################################
 
 # Disable Stage Manager (default is already off; set explicitly for reproducibility)
@@ -272,9 +283,17 @@ defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool fa
 defaults write com.apple.WindowManager EnableTiledWindowMargins -bool false
 
 # Sequoia window tiling gestures — uncomment to disable:
+# [VERIFIED 2026-12: all three are still read on Tahoe (each appears in the
+#  dyld shared cache), so they are not stale.]
 # defaults write com.apple.WindowManager EnableTilingByEdgeDrag -bool false       # drag window to screen edge
 # defaults write com.apple.WindowManager EnableTopTilingByEdgeDrag -bool false    # drag window to menu bar to fill
 # defaults write com.apple.WindowManager EnableTilingOptionAccelerator -bool false # hold Option while dragging
+#
+# Other keys macOS 26 maintains in this domain, deliberately left alone:
+# AppWindowGroupingBehavior, AutoHide, HideDesktop, StageManagerHideWidgets,
+# StandardHideWidgets. They are UI state rather than preferences to pin — and
+# window management on this machine is yabai's job (packages/yabai/yabairc),
+# not the WindowManager's.
 
 ###############################################################################
 # Control Center & menu bar                                                   #
@@ -282,8 +301,22 @@ defaults write com.apple.WindowManager EnableTiledWindowMargins -bool false
 
 # Show battery percentage in the menu bar
 # [NEW: -currentHost required; 18=show icon, 24=hide icon]
+# [VERIFIED 2026-12: both keys are what macOS 26 writes — the live -currentHost
+#  plist holds BatteryShowPercentage = 1 and "NSStatusItem Visible Sound" = 18.
+#  The status-item key is composed at runtime ("NSStatusItem Visible " +
+#  module), so the full string appears in no binary; that is expected, not a
+#  dead key.]
 defaults -currentHost write com.apple.controlcenter BatteryShowPercentage -bool true
 defaults -currentHost write com.apple.controlcenter "NSStatusItem Visible Sound" -int 18
+
+# Other menu-bar modules macOS 26 maintains — uncomment to pin one
+# (18 = in the menu bar, 24 = hidden; "VisibleCC" = Control Center only):
+# defaults write com.apple.controlcenter "NSStatusItem Visible FocusModes" -int 18
+# defaults write com.apple.controlcenter "NSStatusItem Visible WiFi" -int 18
+# defaults write com.apple.controlcenter "NSStatusItem Visible Bluetooth" -int 18
+# defaults write com.apple.controlcenter "NSStatusItem Visible BentoBox" -int 18
+# defaults write com.apple.controlcenter "NSStatusItem Visible AudioVideoModule" -int 18
+# defaults -currentHost write com.apple.controlcenter VoiceControl -int 8
 
 # Tighten menu bar item spacing (useful on notched Macs) — uncomment to enable:
 # defaults -currentHost write -globalDomain NSStatusItemSpacing -int 6
@@ -346,11 +379,16 @@ defaults write NSGlobalDomain com.apple.springing.enabled -bool true
 # Remove the spring loading delay for directories
 defaults write NSGlobalDomain com.apple.springing.delay -float 0
 
-# Avoid creating .DS_Store files on network or USB volumes
+# Avoid creating .DS_Store files on network volumes
 defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
-defaults write com.apple.desktopservices DSDontWriteUSBStores -bool true
+# [REMOVED 2026-12: `DSDontWriteUSBStores` — no reader in macOS 26; only the
+#  network variant is still read by DesktopServices.]
 
 # Disable disk image verification
+# [VERIFIED 2026-12: all three keys are still read on Tahoe — skip-verify,
+#  skip-verify-locked and skip-verify-remote each appear in the diskimages
+#  code, so none of them is deprecated. They only looked dead in the audit
+#  because the shorter `skip-verify` hid them in a grep alternation.]
 defaults write com.apple.frameworks.diskimages skip-verify -bool true
 defaults write com.apple.frameworks.diskimages skip-verify-locked -bool true
 defaults write com.apple.frameworks.diskimages skip-verify-remote -bool true
@@ -358,7 +396,9 @@ defaults write com.apple.frameworks.diskimages skip-verify-remote -bool true
 # Automatically open new Finder window when a volume is mounted
 defaults write com.apple.frameworks.diskimages auto-open-ro-root -bool true
 defaults write com.apple.frameworks.diskimages auto-open-rw-root -bool true
-defaults write com.apple.finder OpenWindowForNewRemovableDisk -bool true
+# [REMOVED 2026-12: `OpenWindowForNewRemovableDisk` — no reader anywhere in
+#  macOS 26. The two diskimages keys above still work and cover mounted
+#  volumes.]
 
 # Show item info near icons on desktop and icon views
 # [MODIFIED: Added error suppression for PlistBuddy commands]
@@ -409,7 +449,7 @@ defaults write com.apple.finder FXInfoPanesExpanded -dict \
 	Privileges -bool true
 
 ###############################################################################
-# Dock, Dashboard, and hot corners                                            #
+# Dock and hot corners                                                        #
 ###############################################################################
 
 # Enable highlight hover effect for grid view of stacks
@@ -433,17 +473,19 @@ defaults write com.apple.dock show-process-indicators -bool true
 # Don't animate opening applications from Dock
 defaults write com.apple.dock launchanim -bool false
 
-# Speed up Mission Control animations (lower=faster)
-defaults write com.apple.dock expose-animation-duration -float 0.1
-
-# Don't group windows by application in Mission Control
-defaults write com.apple.dock expose-group-by-app -bool false
-
-# Don't show Dashboard as a Space
-defaults write com.apple.dock dashboard-in-overlay -bool true
-
-# Don't automatically rearrange Spaces based on most recent use
-defaults write com.apple.dock mru-spaces -bool false
+# Mission Control / Dashboard — everything this section used to set is DEAD on
+# Tahoe.
+# [REMOVED 2026-12: `expose-animation-duration`, `expose-group-by-app` and
+#  `mru-spaces` have no reader anywhere in macOS 26 — not in the Dock binary,
+#  not in the dyld shared cache, not on disk — so those three writes were inert
+#  and the settings silently followed the macOS defaults. The Dock still
+#  reports the settings as telemetry (event
+#  com.apple.dock.missioncontrol.preferences, fields auto_rearrange_spaces and
+#  group_windows_by_application), so the features exist, but no defaults key
+#  that drives them was found: set them in System Settings → Desktop & Dock →
+#  Mission Control.
+#  `dashboard-in-overlay` went with Dashboard itself, which macOS removed in
+#  Catalina; the key has no reader either.]
 
 # Remove the auto-hiding Dock delay
 defaults write com.apple.dock autohide-delay -float 0
@@ -490,7 +532,8 @@ defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 82 '<dic
 defaults write com.apple.speech.synthesis.general.prefs SpokenUIUseSpeakingHotKeyFlag -bool true
 defaults write com.apple.speech.synthesis.general.prefs SpokenUIUseSpeakingHotKeyCombo -int 2097
 
-# Hot corners (0=no-op, 2=Mission Control, 3=App Windows, 4=Desktop, 5=Screen Saver, 6=Disable SD, 7=Dashboard, 10=Sleep, 11=Launchpad, 12=Notification Center, 13=Lock Screen)
+# Hot corners (0=no-op, 2=Mission Control, 3=App Windows, 4=Desktop, 5=Screen Saver, 6=Disable SD, 10=Sleep, 11=Launchpad, 12=Notification Center, 13=Lock Screen)
+# [MODIFIED 2026-12: dropped 7=Dashboard — Dashboard was removed in Catalina.]
 # Top left → Desktop
 defaults write com.apple.dock wvous-tl-corner -int 4
 defaults write com.apple.dock wvous-tl-modifier -int 0
@@ -534,17 +577,17 @@ defaults write com.apple.Safari ShowFavoritesBar -bool false
 # Hide Safari's sidebar in Top Sites
 defaults write com.apple.Safari ShowSidebarInTopSites -bool false
 
-# Disable Safari's thumbnail cache for History and Top Sites
-defaults write com.apple.Safari DebugSnapshotsUpdatePolicy -int 2
-
 # Enable Safari's debug menu
+# [VERIFIED 2026-12: IncludeInternalDebugMenu is still read on Tahoe. The
+#  thumbnail-cache key it used to sit next to (DebugSnapshotsUpdatePolicy) is
+#  not — no reader anywhere in macOS 26 — so that write was removed.]
 defaults write com.apple.Safari IncludeInternalDebugMenu -bool true
 
 # Make Safari's search banners default to Contains instead of Starts With
 defaults write com.apple.Safari FindOnPageMatchesWordStartsOnly -bool false
 
-# Remove useless icons from Safari's bookmarks bar
-defaults write com.apple.Safari ProxiesInBookmarksBar "()"
+# [REMOVED 2026-12: `ProxiesInBookmarksBar "()"` — no reader in macOS 26, so it
+#  no longer strips the favicons from the bookmarks bar.]
 
 # Enable the Develop menu and Web Inspector in Safari
 defaults write com.apple.Safari IncludeDevelopMenu -bool true
@@ -564,26 +607,39 @@ defaults write com.apple.Safari AutoFillFromAddressBook -bool false
 defaults write com.apple.Safari AutoFillPasswords -bool false
 defaults write com.apple.Safari AutoFillCreditCardData -bool false
 defaults write com.apple.Safari AutoFillMiscellaneousForms -bool false
+# [NEW 2026-12: iCloud Keychain AutoFill has its own current key, which the four
+#  legacy keys above do not cover — it was ON on this machine. This turns it off
+#  to match the rest of the block; drop the line to keep Keychain AutoFill.]
+defaults write com.apple.Safari AutoFillFromiCloudKeychain -bool false
+
+# Java, plugins and JS-opened windows. All six keys are current on Tahoe
+# (verified live in com.apple.Safari on 26.7.3, all boolean) and were already
+# false here, so this pins them for a fresh install.
+# [NEW 2026-12]
+defaults write com.apple.Safari WebKitJavaEnabled -bool false
+defaults write com.apple.Safari WebKitJavaScriptCanOpenWindowsAutomatically -bool false
+defaults write com.apple.Safari WebKitPluginsEnabled -bool false
+defaults write com.apple.Safari com.apple.Safari.ContentPageGroupIdentifier.WebKit2JavaEnabled -bool false
+defaults write com.apple.Safari com.apple.Safari.ContentPageGroupIdentifier.WebKit2JavaScriptCanOpenWindowsAutomatically -bool false
+defaults write com.apple.Safari com.apple.Safari.ContentPageGroupIdentifier.WebKit2PluginsEnabled -bool false
 
 # Warn about fraudulent websites
 defaults write com.apple.Safari WarnAboutFraudulentWebsites -bool true
 
-# Enable "Do Not Track"
-defaults write com.apple.Safari SendDoNotTrackHTTPHeader -bool true
-
-# Update Safari extensions automatically
-defaults write com.apple.Safari InstallExtensionUpdatesAutomatically -bool true
+# [REMOVED 2026-12: `SendDoNotTrackHTTPHeader` — no reader in macOS 26, so the
+#  Do Not Track header can no longer be set from defaults.]
+# [REMOVED 2026-12: `InstallExtensionUpdatesAutomatically` — no reader either;
+#  Safari manages extension updates itself now.]
 
 ###############################################################################
 # Mail                                                                        #
 ###############################################################################
 
-# Disable send and reply animations in Mail.app
-defaults write com.apple.mail DisableReplyAnimations -bool true
-defaults write com.apple.mail DisableSendAnimations -bool true
-
-# Copy email addresses as foo@example.com instead of Foo Bar <foo@example.com>
-defaults write com.apple.mail AddressesIncludeNameOnPasteboard -bool false
+# [REMOVED 2026-12: DisableReplyAnimations, DisableSendAnimations and
+#  AddressesIncludeNameOnPasteboard — Mail.app reads none of the three in
+#  macOS 26 (no reference in the app, in the dyld shared cache or on disk), so
+#  those writes were inert. The NSUserKeyEquivalents "Send" binding and the
+#  DraftsViewerAttributes keys below are still read and stay.]
 
 # Add Cmd+Enter to send an email in Mail.app
 defaults write com.apple.mail NSUserKeyEquivalents -dict-add "Send" "@\U21a9"
@@ -648,7 +704,8 @@ defaults write com.apple.spotlight orderedItems -array \
 #   sudo mdutil -i off /System/Volumes/Data
 #
 # Do NOT use `killall mds` — it can corrupt the index and trigger reindex storms.
-# Do NOT use `mdutil -E` to disable — that ERASES the index.
+# Do NOT use `mdutil -E` as a way to DISABLE indexing — it erases and rebuilds
+# the index, which is exactly what the line below uses it for.
 # Do NOT use `mdutil -X` — it disables searching too (Alfred breaks).
 sudo mdutil -i on /System/Volumes/Data 2>/dev/null || true
 sudo mdutil -E /System/Volumes/Data 2>/dev/null || true
@@ -712,12 +769,11 @@ defaults write com.apple.TextEdit RichText -int 0
 defaults write com.apple.TextEdit PlainTextEncoding -int 4
 defaults write com.apple.TextEdit PlainTextEncodingForWrite -int 4
 
-# Enable Disk Utility debug menu and advanced imaging options
-defaults write com.apple.DiskUtility DUDebugMenuEnabled -bool true
-defaults write com.apple.DiskUtility advanced-image-options -bool true
+# [REMOVED 2026-12: DUDebugMenuEnabled and advanced-image-options — no reader in
+#  macOS 26; Disk Utility no longer ships the debug menu those keys unlocked.]
 
-# Auto-play videos when opened with QuickTime Player
-defaults write com.apple.QuickTimePlayerX MGPlayMovieOnOpen -bool true
+# [REMOVED 2026-12: MGPlayMovieOnOpen — no reader in macOS 26, so QuickTime
+#  Player autoplay can no longer be set from defaults.]
 
 ###############################################################################
 # Mac App Store                                                               #
