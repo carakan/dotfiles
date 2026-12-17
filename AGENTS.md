@@ -93,9 +93,12 @@ looks arbitrary, the changelog has the incident behind it.
   `registry.npmjs.org` answer. Go module builds and Rust builds cannot compile
   here — use the official release binary (brew doc). Vendored Go and npm
   builds work.
-- Known broken: `awscli`, `sphinx-doc`, `gobject-introspection` (no binary),
+- Known broken: `sphinx-doc`, `gobject-introspection` (no binary),
   `meson` tracebacks — site-packages lost in the python-keg swap. Reinstall;
-  not a python rebuild.
+  not a python rebuild. `awscli` builds from source on Tier 3; if `brew
+  reinstall awscli` fails in `_awscrt` (missing `libaws-c-auth.1.0.dylib`,
+  undeclared `aws_event_loop_group_new_static_default`), upgrade its CRT deps
+  first (`brew upgrade aws-c-io aws-c-common aws-c-auth s2n`), then reinstall.
 - asdf's python and brew's framework python disagree on paths: bridge with a
   `.pth` in the asdf install's site-packages listing both directories.
 

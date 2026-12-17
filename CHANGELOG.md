@@ -12,6 +12,59 @@ was reached lives here.
 
 ---
 
+## 2026-12-17
+
+### packages: safe Homebrew cleanup + doctor fixes (no kegs uninstalled)
+
+- **What.** Ran `brew doctor` and the repo's cache-only cleanup policy
+  (`brew cleanup --dry-run` reviewed; only cache/log candidates removed by
+  hand — global `brew cleanup` still banned because it would drop 46
+  superseded kegs). Removed 270 cache/log entries (~6.2 GiB): 225 cache items
+  including `go_cache`, read-only `go_mod_cache` (after `chmod -R u+w`),
+  `cargo_cache`, plus 45 `Library/Logs/Homebrew` dirs. Also removed 3,246
+  dangling symlinks (1,922 `postgresql@17` leftovers, 1,324 node mirror
+  entries broken by the 26.15.0 swap), fixed `/usr/local/opt/llvm@23` to
+  `../Cellar/llvm/23.1.7_1`, and ran `brew link poppler` (47 symlinks).
+- **Verified.** `brew list --versions` manifest identical before/after (264
+  formulae); `brew doctor` broken-symlinks warning 0 and unlinked-keg warning
+  gone; remaining warnings are pre-existing (deprecated casks/formula, tap
+  trust/name collisions, Intel Tier 3, `icu4c@78` dependents). Cleanup
+  dry-run still lists 46 superseded kegs + 3 non-cache entries, left untouched.
+
+### packages: brew node 26.15.0 and llvm 23.1.7_1 keg symlinks advanced (no rebuild)
+
+- **What.** Homebrew stable moved to `node 26.15.0` and `llvm 23.1.7_1`;
+  both are Intel Tier-3 source builds, so the keg symlinks were moved by hand
+  to existing content. node: asdf `26.15.0` (present since 2026-12-10) got a
+  receipt with `source.versions.stable=26.15.0`, a new
+  `Cellar/node/26.15.0 -> ~/.asdf/installs/nodejs/26.15.0` symlink, and all
+  22,971 `/usr/local` symlinks pointing at `Cellar/node/26.13.1_3` were
+  retargeted (old keg symlink removed; asdf 26.13.0 stays). llvm: receipt in
+  parked `~/.local/opt/llvm-builds/23.1.4` rewritten to
+  `source.versions.stable=23.1.7_1`, new
+  `Cellar/llvm/23.1.7_1 -> 23.1.4` symlink, `opt/llvm` repointed, old
+  `23.1.6` label removed, `libLLVM-23.dylib` still the parked build.
+- **Verified.** `brew outdated` has no node/llvm; `brew info` reports
+  installed `node 26.15.0` / `llvm 23.1.7_1`; `/usr/local/bin/node
+  --version` v26.15.0, `npm` 11.21.3; asdf shim still `v22.23.0`;
+  `llvm-config --version` 23.1.4 (expected build-version skew).
+- **Docs.** `docs/brew-intel-symlink-workaround.md` layout updated + session
+  2026-12-17 note appended.
+
+### packages/awscli: reinstalled via Homebrew after CRT ABI mismatch
+
+- **What.** `aws --version` failed importing `_awscrt`: the old awscli
+  2.39.0_1 linked `libaws-c-auth.1.0.dylib`, while `aws-c-auth` had been
+  upgraded to 1.2.0 (providing only `libaws-c-auth.1.2.0.dylib`). Ran
+  `brew reinstall awscli`; the build of `awscrt` 0.38.1 then failed because
+  `aws-c-io` 1.1.1 lacked `aws_event_loop_group_new_static_default`.
+  Upgraded `aws-c-io` 1.1.1→1.1.4, `aws-c-common` 1.0.4→1.0.8, `s2n`
+  1.7.13→1.7.16 and `aws-c-auth` 1.2.0→1.2.1 from source, then reinstalled
+  awscli: 2.39.0_1 → 2.44.2 (2 min 38 s source build).
+- **Verified.** `aws --version` → `aws-cli/2.44.2 Python/3.15.3
+  Darwin/25.6.0 source/x86_64`; the Cellar venv imports `awscrt 0.38.1` and
+  `awscli 2.44.2`; `aws help` renders.
+
 ## 2026-12-16
 
 ### packages/lazygit: 0.68.0 new config options and blame keybindings

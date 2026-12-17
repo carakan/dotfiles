@@ -304,8 +304,8 @@ Building on `MIGRATION.md:163-171`:
 | Left/right/center third | `shift + alt - left/right/down` | `yabai -m window --toggle float --grid 1:3:{0,2,1}:0:1:1` | 126, 129, 132 |
 | Focus display | `ctrl + alt - z` | `yabai -m display --focus recent` | 138 |
 | Move to next display + follow | `ctrl + cmd - c` | `yabai -m window --display next; yabai -m display --focus next` | 141 |
-| Save layout | `ctrl + alt - s` | `~/.dotfiles/config/yabai/save_layout.sh` | 147 |
-| Restore layout | `ctrl + alt - r` | `~/.dotfiles/config/yabai/restore_layout.sh` | 150 |
+| Save session (all spaces) | `ctrl + alt - s` | `yabai -m space --save-session ~/.local/state/yabai/session.json` | 151 |
+| Load session (all spaces) | `ctrl + alt - r` | `yabai -m space --load-session ~/.local/state/yabai/session.json` | 154 |
 
 **No app-launching binds in skhdrc** (grep verified). System launching is via yabai rules (`yabairc:30-37`) which route already-open apps to spaces — not keys.
 
