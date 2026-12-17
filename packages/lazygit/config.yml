@@ -61,6 +61,15 @@ git:
   overrideGpg: true
   # keep lazygit's diff context in step with git's `[diff] context = 1`
   diffContextSize: 3
+  # 0.68: skipHookPrefix (string) became skipHookPrefixes (array). Any
+  # matching prefix skips pre-commit hooks; the first entry backs `w`
+  # ("commit without pre-commit hook"). fixup!/squash!/amend! are generated
+  # by lazygit/git itself and must not trip repository hooks.
+  skipHookPrefixes:
+    - WIP
+    - fixup!
+    - squash!
+    - amend!
   # 0.64 renamed git.pagers -> git.diffRenderers; cycle with | (name shows in
   # the status toast). Diff context ({ } keys) flows through via git's -U.
   # --{{colorScheme}} expands to --dark/--light (0.66). The sbs renderer only
@@ -76,6 +85,11 @@ git:
   # %C(##FEF9E1) was invalid and made `git log --graph` die with
   # "invalid color value" — the branches panel log view was empty.
   branchLogCmd: 'git log --graph --color=always --date=human --format="%C(#268bd3)%h%C(#f55350)%d%C(reset) - %C(#FEF9E1)(%ad)%C(reset) %s %C(#b28500){%an}%C(reset)" {{branchName}} --'
+# 0.68: `update.days: 0` turns off lazygit's own update checker. lazygit is
+# installed and upgraded through Homebrew (`brew upgrade lazygit`); a manual
+# check stays available on `u` in the status panel.
+update:
+  days: 0
 os:
   # `e` opens files in the HOSTING nvim when inside a snacks float ($NVIM set),
   # standalone nvim otherwise (r4ppz pattern)
@@ -93,6 +107,12 @@ keybinding:
     return: ['q', '<esc>']
     submitEditorText: '<c-c>'
     appendNewline: '<enter>'
+    # 0.68 line-blame history: jump back/forward between origins reached with
+    # <enter> (showOriginOfLine, below) in the diff view, and popup the full
+    # commit message over the diff.
+    jumpBack: ['<alt+left>', '<alt+b>']
+    jumpForward: ['<alt+right>', '<alt+f>']
+    showCommitMessage: 'u'
     # r4ppz main-panel scrolling (vim muscle memory)
     scrollDownMain:
       - '<pgdown>'
@@ -102,6 +122,10 @@ keybinding:
     scrollUpMain:
       - '<pgup>'
       - 'K'
+  main:
+    # 0.68 blame: on a `-` or context line in a diff, jump to the commit that
+    # last changed it (then alt+left/alt+right to walk the blame history).
+    showOriginOfLine: '<enter>'
 customCommands:
   # ── AI commit messages via the local model — all logic (snapshot, agent
   # call, guards, footer) lives in bin/lazygit-ai; the prompt is

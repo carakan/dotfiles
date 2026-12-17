@@ -12,7 +12,146 @@ was reached lives here.
 
 ---
 
+## 2026-12-16
+
+### packages/lazygit: 0.68.0 new config options and blame keybindings
+
+- **What.** lazygit is on Homebrew's 0.68.0 (released 2026-12-12; previous
+  repo entry recorded 0.66.3). Adopted the new 0.67/0.68 options in
+  `packages/lazygit/config.yml`:
+  - `git.skipHookPrefixes` (array; `git.skipHookPrefix` string was renamed)
+    with `WIP`, `fixup!`, `squash!`, `amend!`; any matching prefix skips
+    pre-commit hooks, and the first entry backs `w` ("commit without
+    pre-commit hook").
+  - `update.days: 0` disables lazygit's own update checker — it is installed
+    via Homebrew (`brew upgrade lazygit`); manual check remains `u` in the
+    status panel.
+  - New 0.68 blame keys written explicitly: `keybinding.main.showOriginOfLine:
+    <enter>` (in a diff, jump to the commit that last changed a `-`/context
+    line), universal `jumpBack`/`jumpForward` on `<alt+left>`/`<alt+right>`
+    (and `<alt+b>`/`<alt+f>`) to walk the blame history, and
+    `showCommitMessage: u` to pop the commit message over the diff.
+- **Removed upstream options checked.** `gui.sidePanelWidth` is gone in 0.68
+  (this config already used `expandedSidePanelWeight`); `git.log.order:
+  default` was removed (not set here).
+- **Verified.** YAML parses (`ruby -ryaml`) with all new keys and values;
+  each key/type matches the 0.68.0 `schema/config.json` (`skipHookPrefixes`
+  string array, `update.days` integer >= 0, jumpBack/jumpForward string
+  arrays, showCommitMessage/showOriginOfLine strings). lazygit 0.68.0 starts
+  in a temp repo with this config and logs no config errors. AGENTS §5
+  updated to 0.68.0.
+
+## 2026-12-15
+
+### packages/finetune: fork v2.0.2 replaces upstream 1.9.0; Acoustic preset configured
+
+- **What.** Uninstalled the Homebrew cask (`brew uninstall --cask finetune`,
+  upstream ronitsingh10/FineTune 1.9.0) and installed the
+  MinecraftNerrd1337/FineTune fork v2.0.2 manually to
+  `/Applications/FineTune.app` (`FineTune.dmg` sha256
+  `1316161d64c5e8b31a4dd82855286c8554a2241d77253ae98cb87595748d958a`,
+  quarantine stripped). The fork is based on upstream 1.9.0 and supersedes it
+  feature-wise (upstream last released 2026-07-09; fork shipped v2.0.0–2.0.2
+  on 2026-11-23..2026-12-08 with EQ Manager, FIR convolution, Equalizer APO
+  import/export, per-DAC AutoEQ and DAC volume plugins). It is self-signed
+  "FineTune ZebraPaw" (not notarized), so brew cannot supply it; the Brewfile
+  comment records the manual install and the reason.
+- **Configured.** `~/Library/Application Support/FineTune/settings.json`
+  (JSON, loaded at launch): Launch at Login on (Settings → General,
+  SMAppService registered), Loudness Compensation + Loudness Equalization on,
+  and the built-in **Acoustic** 10-band preset
+  (`[0,1,2,2,1,0,1,2,2,1]`) on 14 installed audio apps (Music, Safari, TV,
+  Podcasts, IINA, Chrome, Discord, Spotify, Arc, WhatsApp, Firefox, Firefox
+  Developer Edition, VLC, Zoom). The same configuration is reproducible via
+  the new idempotent `packages/finetune/apply-settings.sh` (backups in
+  `~/.local/state/finetune/`). A backup of the pre-configuration file sits at
+  `settings.json.pre-configure.bak`. Added the **Sony WH-1000XM6** AutoEQ
+  preset: the Super Review profile (the source FineTune's catalog dedup
+  picks; Kuulokenurkka is not in its priority list), preamp -4.6 dB, 10
+  filters, `matchedBiquad` engine, stored as a `created` preset with stable
+  id `sony-wh-1000xm6-super-review` and attached via
+  `deviceAutoEQ["58-18-62-3B-DD-48:output"]` (CoreAudio UID from
+  `/Library/Preferences/Audio/com.apple.audio.SystemSettings.plist`). Source
+  text: `packages/finetune/sony-wh-1000xm6-super-review.txt`. The XM6 is
+  paired but not connected, so the correction activates on connect. Trap
+  recorded in AGENTS §9: an `imported` entry is re-parsed at launch (float32
+  Q) and split into a new UUID preset; `created` is stable.
+- **Verified.** `defaults read` / `codesign` show bundle
+  `com.finetuneapp.FineTune` v2.0.2 signed by "FineTune ZebraPaw"; app
+  launched after the swap and its settings file survived a relaunch with the
+  14 preset entries + loudness/launch flags; Settings → Audio shows the
+  Loudness Compensation toggle on (AX value 1); Launch at Login appears as an
+  `application.com.finetuneapp.FineTune.*` service in launchd. After the XM6
+  script run and relaunch, `autoEQUserProfiles` holds exactly the one stable
+  id, `deviceAutoEQ` points at it, 10 filters, engine `matchedBiquad`, and no
+  split occurred.
+- **Permission granted** (user, 2026-12-15): TCC has
+  `kTCCServiceAudioCapture` and `kTCCServiceBluetoothAlways` for
+  `com.finetuneapp.FineTune` with `auth_value = 2` (allowed).
+
+### packages: Boom 3D uninstalled
+
+- **What.** Removed `/Applications/Boom 3D.app`, its SMAppService helper
+  `com.globaldelight.Boom3DHelper` (bootout), preferences
+  (`com.globaldelight.Boom3D*.plist`), Application Support (`Boom3D`,
+  `com.globaldelight.Boom3D`), caches, HTTP storages, logs and CrashReporter
+  entry. Boom 2 (`/Applications/Boom 2.app`, 1.7.22) is a separate Global
+  Delight app and was left untouched.
+- **Root step applied** (user): the shared HAL plugin
+  `/Library/Audio/Plug-Ins/HAL/BoomAudio.driver` was removed and CoreAudio
+  reloaded (`launchctl kickstart -k system/com.apple.audio.coreaudiod`).
+- **Verified.** `Boom 3D.app` and all Boom 3D user paths are gone;
+  `launchctl list` has no globaldelight entries; `/Library/Audio/Plug-Ins/HAL`
+  now holds only `ParrotAudioPlugin.driver`; Boom 2 paths remain (untouched).
+
+## 2026-12-11
+
+### packages/sh: zsh-autocomplete installed and wired (test)
+
+- **What.** `zsh-autocomplete` (marlonrichert) cloned into
+  `~/.oh-my-zsh/custom/plugins/zsh-autocomplete` and added to the omz
+  `plugins` list in `packages/sh/zshrc` (after `zsh-completions`). It is an
+  omz plugin on purpose: its README wants it sourced early, before any
+  `compdef`, and it runs `compinit` itself. fzf binds Tab after omz, so
+  `fzf-completion` keeps Tab and the real-time menu coexists with it.
+- **Verified.** `zsh -i` loads it clean: 59 `_autocomplete__*` functions
+  registered, `.autocomplete__main` a function, no new startup errors, and
+  startup time unchanged (~0.21 s). An `expect` PTY run typing `cd /us`
+  draws the live menu (`Users/  usr/`).
+
+### packages/toshllm: profile install fixed for app 0.89.0 (renamed defaults key)
+
+- **What.** ToshLLM 0.89.0 stores its profile array under the defaults key
+  `multiServerProfiles` and ignores the older `profiles` key, so
+  `packages/toshllm/install-profile.sh` wrote a list the app never read (the
+  domain held an empty array). The script now detects the key the installed
+  app uses and writes that one, and it activates `qwen4` when it installs the
+  whole directory - which its header always promised but the code never did.
+  The two repo profiles were trimmed to the schema the app actually stores:
+  the app re-serialises the array on launch, and that rewrite showed it drops
+  `dynamicMoe`, `dynamicMoeEnabled`, `dynamicMoePolicy`,
+  `dynamicMoEPrefetch` and `dynamicMoESlots` (`autoKVMode=dmoe` alone drives
+  the panel switch).
+- **Verified.** Install (app quit first) -> relaunch -> the app re-serialised
+  the array with both profiles intact, `activeProfileName=qwen4`, and the
+  app's copy has exactly the repo's keys and values. Plist backups in
+  `~/.local/state/toshllm/`.
+- **Still a manual step in the app.** The app keeps the live engine settings
+  in memory and only persists `modelPath`, `ncmoe` and `engineKind`, so
+  selecting the profile (Settings -> Profiles) and starting the engine is
+  what puts the profile's `ctx`, `threads` and KV settings on the command
+  line - the command line is built when the engine starts.
+
 ## 2026-12-10
+
+### packages/omp: terminal.showImages override removed (images shown again)
+
+- **What.** `terminal.showImages: false` (kept from the 2026-12-08 drift
+  merge, when image output was muted for remote clients) is deleted; the
+  `terminal:` block had no other key. omp renders images in the terminal
+  again at the default.
+- **Verified.** `omp config get terminal` parses with no override; the live
+  `~/.omp/agent/config.yml` is the repo symlink, so both see it.
 
 ### packages/yabai: fork upgrade 7.3.7 → 7.11.0
 

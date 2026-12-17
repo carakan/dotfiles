@@ -208,6 +208,14 @@ cask "bitwarden"
 cask "draw-things"
 # Web browser
 cask "firefox"
+# Per-app volume mixer + 10-band EQ. NOT via brew: the `finetune` cask is
+# upstream ronitsingh10/FineTune 1.9.0; the MinecraftNerrd1337 fork v2.0.2
+# (EQ Manager, convolution, Equalizer APO, DAC volume plugins) is installed
+# manually to /Applications/FineTune.app from
+# https://github.com/MinecraftNerrd1337/FineTune/releases (self-signed
+# "FineTune ZebraPaw", not notarized - strip com.apple.quarantine after copy).
+# `brew uninstall --cask finetune` was run so bundle/upgrade cannot put
+# upstream back. Settings: packages/finetune/apply-settings.sh.
 # Terminal emulator that uses platform-native UI and GPU acceleration
 cask "ghostty"
 # Free and open-source media player
