@@ -156,3 +156,13 @@
         path: packages/omp/agent/extensions/fff-preferred.ts
     ~/.omp/plugins/package.json:
         path: packages/omp/plugins/package.json
+
+- shell:
+    # perfsql is a locally-authored skill tracked in this repo
+    # (packages/omp/skills/perfsql). The ECC marketplace clone is re-created on
+    # marketplace reinstall, which drops the symlink that makes the skill
+    # discoverable to omp; re-create it here whenever the clone is present.
+    - |
+      d="$HOME/.omp/plugins/cache/marketplaces/ecc/skills"
+      src="$HOME/dotfiles/packages/omp/skills/perfsql"
+      if [ -d "$d" ] && [ -d "$src" ]; then ln -sfn "$src" "$d/perfsql"; fi
