@@ -56,7 +56,7 @@ nvim binary:      v0.12.5 (modern — only the config is ancient)
 ~/.vimrc.before.local  → packages/vim/vimrc.before.local
 coc-settings.json → packages/coc/coc.json   (bun runtime, 25 coc extensions)
 omp CLI:          /usr/local/bin/omp  (v18.1.10)
-opencode CLI:     /usr/local/bin/opencode
+opencode CLI:     asdf shim → npm -g @opencode/cli  (v2.0.22, not brew)
 ollama:           NOT installed (phase 4 gate)
 ```
 
@@ -106,7 +106,7 @@ ollama:           NOT installed (phase 4 gate)
 - [ ] hexokinase (unmaintained + Go build step; ccc.nvim covers colors)
 - [ ] nvim-treesitter/playground (archived upstream)
 - [ ] vim-numbertoggle
-- [ ] vim-gutentags + atags custom command (LSP document symbols + fzf-lua `btags`)
+- [x] vim-gutentags + atags custom command (LSP document symbols + fzf-lua `btags`) — **cut 2026-11-25**
 - [ ] kana textobj set: textobj-user, textobj-indent, textobj-function, jasonlong/vim-textobj-css (treesitter textobjects already mapped: ak/ik/ac/ic/af/if/aa/ia)
 - [ ] reedes writing group: wordy, litecorrect, textobj-sentence, textobj-quote
 - [ ] coc-vetur (Vue2-dead), coc-grammarly, coc-word; tslint/vls references
@@ -118,18 +118,18 @@ ollama:           NOT installed (phase 4 gate)
 - [ ] vim-closetag (auto-closing tags while typing)
 - [ ] vim-endwise (auto `end` for ruby blocks — AI writes complete blocks)
 - [ ] vim-sort-motion → **REPLACED by sQVe/sort.nvim** (installed 2026-09-04 in legacy config, same `gs` operator keys; old plugin commented out of manifest — it had remained active, silently owning `gs`)
-- [ ] auto-pairs → **replace with nvim-autopairs (lua)** — pairing still helps when tweaking AI output *(swap, not delete)*
+- [x] auto-pairs → **cut 2026-11-25** (user: "I don't code much anymore"; nvim-autopairs removed from the new manifest)
 
 **Optional lua swaps (decide during phase 2, not urgent):**
-- [ ] targets.vim → mini.ai (only if mini.ai's API is preferred; targets works fine as vimscript)
-- [ ] vim-abolish → coerce.nvim (case coercion when renaming AI code; abolish works fine as vimscript)
+- [x] targets.vim → **cut 2026-11-25** (treesitter-textobjects covers select/move/swap)
+- [x] vim-abolish → **cut 2026-11-25** (no replacement; case coercion not needed)
 - [ ] splitjoin.vim — keep as vimscript (no maintained lua port; useful when collapsing/expanding AI output)
 
 ### c) KEEP (port config as-is)
 
 - [ ] `carakan/new-railscasts-theme` (user's own colorscheme fork — centerpiece)
 - [ ] vim-test + tslime.vim (tmux test runner — core of the review workflow)
-- [ ] tpope: vim-dadbod + vim-dadbod-ui + vim-dadbod-completion, vim-projectionist (Rails/Ember/Elixir heuristics — big block, port carefully), vim-rails, vim-ruby, vim-rhubarb, vim-repeat, vim-abolish*, vim-obsession + vim-prosession, vim-commentary/nerdcommenter
+- [ ] tpope: vim-dadbod + vim-dadbod-ui + vim-dadbod-completion, vim-projectionist (Rails/Ember/Elixir heuristics — big block, port carefully), vim-rails, vim-ruby, vim-rhubarb, vim-obsession + vim-prosession, vim-commentary/nerdcommenter ~~vim-repeat, vim-abolish*~~ (cut 2026-11-25)
 - [ ] vim-elixir (treesitter highlights it but elixir ftplugin/indent still owned here)
 - [ ] vim-tmux-navigator, vim-rooter, vim-automkdir, close-buffers, conflict-marker, targets.vim*, splitjoin.vim*, vim-closetag→DELETED, lifepillar/pgsql.vim, dash.vim, vim-hexokinase→DELETED
 - [ ] Modern Lua natives (port setup from extracted file): snacks, flash, noice, nvim-notify, fzf-lua, gitsigns, diffview, octo, gitlinker, bufferline, lualine, statuscol, scrollbar, smartcolumn, ibl, nvim-surround, nvim-tree, nvim-web-devicons (custom icons block), markview, worktrees, ccc, gx, tailwind-tools, hlslens, nvim-bqf, nvim-recorder (commented — decide), force-cul (commented — decide), friendly-snippets, plenary, nui, promise-async. ~~multicursor~~ (deleted — native 0.13 wins) · ~~neogit~~ (deleted — snacks.lazygit wins)
@@ -152,6 +152,38 @@ Already-enabled snacks modules: bigfile · indent · image · quickfile · scope
 - **KEEP (no snacks equivalent):** flash, noice (cmdline UI), gitsigns (hunks/blame), diffview, octo, vim-test+tslime, dadbod, bufferline, lualine (custom railscasts look), scrollbar (no snacks scrollbar module), gx (generic URLs vs gitbrowse), obsession+prosession (no snacks session manager)
 
 
+
+### f) NOT migrating — final disposition (2026-09-08, user-reviewed)
+
+**Replaced by snacks/core — deleted:**
+- [x] `multicursor.nvim` → native 0.13 multicursor (Q-family)
+- [x] `neogit` → snacks.lazygit (`<leader>gg`)
+- [x] `indent-blankline.nvim` → snacks.indent (char=' ' bg-stripe mimic)
+- [x] `chrishrb/gx.nvim` → **native nvim 0.13 gx** (built-in default map, verified) + snacks.gitbrowse for git URLs — user: "useless"
+- [ ] `nvim-notify` → snacks.notifier (currently minimal noice-dep; full switch pending noice-interplay verify)
+
+**Replaced at phase 3 (LSP big-bang — dies with coc):**
+- [ ] `coc.nvim` + 25 coc-* extensions (tsserver/solargraph/vetur/grammarly/word/…)
+- [ ] `ALE` → nvim-lint + conform.nvim — **full implementation spec: RETIRED-REPLACEMENTS.md §ALE** (settings/linters/fixers parity tables, stree args, custom linters, 8-step plan, verify checklist)
+- [ ] `UltiSnips`/`vim-snippets` → blink.cmp snippets (+friendly-snippets, which DOES migrate phase 3)
+
+**Retired — obsolete, no replacement needed (treesitter/core covers):**
+python-mode + python group · yats · vim-javascript · vim-json · html5.vim · css3-syntax · scss-syntax · vim-haml · vim-yaml · vim-vue · rspec.vim · vim-markdown (markview) · vim-over · wildfire · hexokinase (ccc; unmaintained Go build) · playground (archived) · vim-numbertoggle · kana textobj set · reedes writing group · ember-tools · vim-caser · yank-code · tagbar · vimade · quick-scope (orphan) · vim-select-replace (never loaded) · vim-sort-motion (sort.nvim) · emmet-vim + vim-closetag + vim-endwise (typing-assist purge) · vim-ember-hbs
+
+**RESTORED / COVERED 2026-09-09 (user requested "functional as old") — full detail in RETIRED-REPLACEMENTS.md:** gutentags+atags (port + fzf-lua tags <leader>o) · vim-bookmarks (tomasky, mm-family) · smartpairs (flash TS <leader>v/V) · vim-matchup (restored) · zoomwintab (snacks.zoom <C-w>z) · direnv.vim (re-added verbatim) · fzf-preview roles (F/<leader>o/<leader>b)
+
+**Skipped deliberately — use case covered elsewhere:**
+- [x] `vim-fugitive` — lazygit + octo + gitlinker + diffview cover it (rhubarb note: `:Gbrowse` needs fugitive; if ever missed, add then)
+- [x] `posva/vim-vue` — treesitter vue parser (in parser list)
+- [x] `bluz71/*` colorschemes, `olimorris/*` (on-disk orphans, never registered)
+- [x] `ravitemer/mcphub.nvim`, `dlants/magenta.nvim`, `smoka7/multicursors.nvim`, `nvimtools/hydra.nvim`, `stevearc/dressing.nvim`, `Dkendal/nvim-treeclimber`, `aaronhallaert/advanced-git-search.nvim` — all commented-out in legacy manifest (D6 cuts mcphub/magenta)
+
+**User's own plugins — decision pending (§4d):**
+- [ ] `carakan/pmv.vim`, `carakan/lens.vim` — modern lua alternative or retire
+- [x] `carakan/new-railscasts-theme` — not ported as plugin; its PALETTE lives in `lua/theme.lua` (R3). Fork stays archived
+
+**Deferred — still coming (not "not-migrating"):**
+dadbod stack + pgsql.vim + friendly-snippets (phase 3)
 
 ### d) REPLACE / ADAPT
 
@@ -204,7 +236,11 @@ Source: [neovim roadmap](https://neovim.io/roadmap/) · running nightly `0.13.0-
   - Remaining audit verdicts (B/D leftovers, E behavior notes, F prefix hazards) auto-resolve during phases 1–3 per KEYMAP-COLLISIONS.md
   - **System layer audited 2026-09-04** (§H–§L, +351 lines): skhd 66 binds, karabiner 13 rules, kitty 22 maps, tmux ~40 binds inventoried; **`<C-v>` visual-block verdict = SAFE** (J.0); no hard FIX in cross-layer — two system findings queued below
 - [x] **Phase 0 — Extract legacy Lua** → [`legacy-lua-extracted.lua`](./legacy-lua-extracted.lua) (731 lines, luajit syntax-checked) · 2026-09-04
-- [ ] **Phase 1 — Scaffold** (gh0stzk layout + supra-vim layering, see §1 log):
+- [ ] **Phase 1 — Scaffold** (gh0stzk layout + supra-vim layering, see §1 log) — **SAFE SEQUENCING: 1a build → 1b test isolated → 1c flip last (user-approved):**
+  - **1a Build** — everything inside `packages/nvim/` ONLY; no system links, no legacy file touched.
+  - **1b Test isolated** — `XDG_CONFIG_HOME=<tmp>` with `<tmp>/nvim → packages/nvim`; headless zero-error load, keymap contract spot-checks, theme `nvim_get_hl` resolution, startup time, vim.pack installs. NOT in daily flow yet.
+  - **✅ 1a+1b DONE 2026-09-08 (M3)**: 24 lua files + colors/railscasts.lua; 15 plugins via vim.pack; isolated load EXIT=0, all modules requireable (fzf-lua/surround/etc.), contract maps verified (<C-s>/<leader>ss/<leader>gg/<C-h> tmux-nav/<leader>pd), theme resolves (@keyword @function @string @comment + railscasts bg), startup ~92ms, protected files untouched (shasum-verified). Deferred list in M3 report: coc keys→phase 3, test/tslime/worktrees/dadbod/octo/gitlinker→phases 2-3. 1c flip = MANUAL via packages/nvim/FLIP.md, pending user approval.
+  - **1c Flip** — dotbot repoints `~/.config/nvim` → `packages/nvim` (replaces `→ ~/.vim` symlink). Rollback = `nvim -u ~/.vimrc`. Session auto-restore arrives phase 2 — expect fresh buffers at first flip.
 
   ```text
   packages/nvim/
@@ -232,7 +268,7 @@ Source: [neovim roadmap](https://neovim.io/roadmap/) · running nightly `0.13.0-
   ```
 
   `local/` may hold machine-specific tweaks (gitignore-able) — tweak behavior without touching managed files. **Cutover (R2):** repoint `~/.config/nvim` → `packages/nvim` via dotbot at phase-1 start (replaces the `→ ~/.vim` symlink; rollback `nvim -u ~/.vimrc`). Theme = NEW lua colorscheme from the railscasts palette, oxocarbon-style (R3) — not a fork port. UI plugins first (bufferline colors, lualine, scrollbar, noice, snacks); treesitter new API + native `in`/`an` incremental selection (§5b); `autoread` on (0.13 file-watch)
-- [ ] **Phase 2 — Fuzzy + git + editing**: fzf-lua (all 13 keymaps from extraction §1), gitsigns/diffview/octo/gitlinker (neogit → snacks.lazygit `<leader>gg`, done), sessions (obsession/prosession, snacks modules off), mini/nvim-autopairs decisions from §4b. ~~Trial native multicursor~~ **DECIDED: native 0.13 multicursor adopted, plugin deleted (§5b) — port nothing, just document Q-family keys**. **Resolve KEYMAP-COLLISIONS.md verdicts**: A.1 `<C-h/j/k/l>` tmux-nav restore, A.x `[c/]c` hunks→`]h/[h`, B flash-visual `S` disable, C/D stale + orphan deletions (`<leader>y`, `<Leader>ct`, `<leader>tt`, vimade/matchup/qs/atags blocks), `<leader>a` → swap keeps key, code-action moves (§4d)
+- [x] **Phase 2 — Fuzzy + git + editing — DONE 2026-09-08 (M3 attempt failed on API; qwen-local hit step cap; implemented by agent inline)**: fzf-lua ✓ (phase 1), gitsigns ✓ + explicit ]h/[h, diffview ✓, octo ✓ (+plenary), gitlinker ✓ (<leader>gy), sessions ✓ (obsession+prosession — REORDER REQUIRED: prosession before obsession in vim.pack list, else prosession aborts its setup), editing ✓ (targets/splitjoin/abolish/repeat/close-buffers Q/conflict-marker/rooter/automkdir/nvim-autopairs §4b swap executed/smartcolumn/hlslens/bqf/ccc/markview/tailwind-tools/gx chrishrb/worktrees), test ✓ (vim-test+tslime, exunit opts, 5 leader-t maps + C-c family), dash ✓ (<leader>d), projectionist ✓ (rails_projections 10 keys + heuristics &mix.exs/ember — byte-identical port), <leader>y → fzf-lua registers (§4d). Verified: 21/21 modules requireable, exit 0 clean run, startup 178ms, zero problem lines. vim.pack gotcha: add-order matters (rtp PREPENDS — later add sources first); basenames must be unique (tpope/vim-ruby vs vim-ruby/vim-ruby conflict)
 - [ ] **Phase 3 — LSP big-bang**: native LSP + blink.cmp + conform/nvim-lint land together; coc + ALE + 25 node extensions die. Prefer 0.12 **LSP default mappings + `:lsp` command** wherever they match the keymap contract (bind only the deltas). Full keymap checklist below
 - [ ] **Phase 4 — AI**: connect local toshLLM endpoint to blink.cmp for autocomplete; opencode.nvim; omp review-mode integration
 - [ ] **Phase 5 — Verification & teardown**: run §6 checklist → dotbot cutover (§7) → delete `~/.supra-vim`, `~/.vimrc*` links, `packages/vim/`, dein bundles. **Tag repo + `tar czf ~/backups/supra-vim-$(date +%F).tgz ~/.supra-vim ~/.vimrc` BEFORE teardown**
@@ -297,3 +333,55 @@ Source: [neovim roadmap](https://neovim.io/roadmap/) · running nightly `0.13.0-
 - [ ] mini.ai / coerce.nvim optional swaps (§4b)
 - [ ] nvim-tree has NO toggle keymap → `<leader>e` now opens the NATIVE 0.13 dir browser (trial, `edit .`); nvim-tree reachable via `:NvimTreeToggle` — phase 2 picks one
 - [ ] Stale USAGE.md entries already dropped in NEOVIM-USAGE.md: vim-grepper (fzf-lua took over `<leader>ag`), ember-tools, zoomwintab, vim-select-replace, sort-motion (deleted) — verify none are silently expected during phase 2 keymap port
+
+---
+
+## 10. 2026-11-25 — legacy → new port (phase 1 close-out)
+
+The user asked for a migration check: what was still only in the legacy config
+(`packages/vim/vimrc.local` + `packages/nvim/legacy-lua-extracted.lua`) and had
+to be ported into `packages/nvim/`. Verified by booting the new config headless
+(`nvim --cmd "set rtp^=packages/nvim" -u packages/nvim/init.lua`) and probing
+options/globals/keymaps at runtime.
+
+### Ported (legacy → new)
+
+| Legacy source | Ported to | Note |
+|---|---|---|
+| `g:rooter_patterns` (no `package.json`) + `g:rooter_silent_chdir=1` | `lua/plugins/rooter.lua` | the old `g:rooter_silent_changetocwd` was a typo → rooter printed `cwd: <dir>` on every root change; the `package.json` pattern made a nested package win over the worktree root → `api/api/api/…` session paths |
+| `pumblend=15` / `winblend=12` | `lua/vim-options.lua` | new config still had the phase-1 values 22/15 |
+| `set undofile` | `lua/vim-options.lua` | was never ported → no persistent undo |
+| `g:elixir_use_markdown_for_docs=1` | `lua/vim-options.lua` | must be set before vim-elixir's ftplugin reads it |
+| treesitter `main` rewrite + `nvim-treesitter-textobjects` | `lua/plugins/treesitter.lua` + manifest | the phase-1 file only assigned legacy fields (`require('nvim-treesitter').highlight = {...}` = no-op on `main`): no textobjects, **no syntax highlighting**, no indent. Now: `ts.setup{install_dir='/usr/local/lib/nvim'}`, `ts.install(PARSERS)`, `vim.treesitter.start()` + `indentexpr` on FileType, and the select/move/swap keymaps (ak ik ac ic af if aa ia / ]m ]] ]M ][ [m [[ [M [] / `<leader>a` `<leader>A`) |
+| treesitter `install_dir` | `lua/plugins/treesitter.lua` | legacy kept parsers in `/usr/local/lib/nvim`, not a second copy under `stdpath('data')/site`. 52 parsers installed there (verified) |
+| snacks notifier noise filter (`MSG_NOISE`) | `lua/plugins/snacks.lua` | silences the treesitter "attempt to call method" / "Decoration provider" toasts; `NVIM_MSG_FILTER_DEBUG=1` logs drops |
+| `HighlightedyankRegion`, `GitSignsAdd` | `lua/theme.lua` | were missing from the modular theme |
+
+### Cut (user: "I don't code much anymore")
+
+Removed from the manifest, config files deleted, `packdel` used so the lockfile
+and `~/.local/share/nvim/site/pack/core/opt` stay in sync:
+`nvim-autopairs`, `nvim-bqf`, `nvim-hlslens`, `smartcolumn.nvim`,
+`conflict-marker.vim`, `vim-abolish`, `vim-repeat`, `targets.vim`,
+`markview.nvim`, `tailwind-tools.nvim`. Orphan `gx.nvim` deleted too.
+No keymap was lost: none of these had a mapping in the new config, and
+targets.vim's textobjects are covered by nvim-treesitter-textobjects.
+
+### Deliberately not ported
+
+- `g:bufferline_echo=0` — removed in bufferline v4 (the option no longer exists).
+- `BqfPreviewBorder` / `BqfPreviewRange` highlights — nvim-bqf is cut.
+- treesitter **folds** — legacy had `folding.enable = true` but also
+  `set nofoldenable`, i.e. folds were never displayed; kept as-is.
+- coc/ALE settings, dadbod stack, pgsql.vim, friendly-snippets — phase 3
+  (native LSP + nvim-lint/conform).
+
+### Still open
+
+- The FLIP has **not** been executed: `~/.config/nvim` still symlinks to
+  `~/.vim`, `install.conf.yaml` has no nvim block and `install-darwin.yaml`
+  still links the legacy `vimrc.*.local` files. The user chose to flip later.
+- Sessions: `vim-obsession` + `vim-prosession` are both in the manifest with no
+  wiring → pick one or drop both (session support is inert as it stands).
+- `<leader>e` still opens the native 0.13 dir browser (trial); nvim-tree is not
+  in the new manifest (snacks.explorer is disabled).

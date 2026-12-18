@@ -87,6 +87,7 @@ export ZSH="$HOME/.oh-my-zsh"
 export ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=#8e8a70,bold,italic"
 export ZSH_AUTOSUGGEST_STRATEGY=(match_prev_cmd history completion)
 export ZSH_AUTOSUGGEST_USE_ASYNC=true
+bindkey '→' autosuggest-accept
 
 export DISABLE_UPDATE_PROMPT=true
 
@@ -160,24 +161,18 @@ fi
 # Custom plugins may be added to ~/.oh-my-zsh/custom/plugins/
 # Example format: plugins=(rails git textmate ruby lighthouse)
 # Add wisely, as too many plugins slow down shell startup.
+# zsh-autocomplete is an omz plugin on purpose: its README wants it sourced
+# early (before any compdef) and it runs compinit itself. fzf binds Tab after
+# omz, so fzf-completion keeps Tab and the real-time menu coexists with it.
 plugins=( zsh-interactive-cd bgnotify history gem mix rails alias-tips node npm bun git
-          tmux asdf zsh-completions copypath safe-paste)
-# Platform plugin delta (must be final before oh-my-zsh sources below)
-# deja tuning — read when deja's integration is sourced, which happens AFTER
-# zsh-patina (see the load-order note next to that activation). Keeps deja
-# conservative, close to old zsh-autosuggestions behavior:
-export DEJA_HIGHLIGHT_STYLE="fg=#8e8a70,bold,italic" # ghost style zsh-autosuggestions used
-export DEJA_FUZZY=tight           # near-adjacent matches only; prefix anchors unchanged
-export DEJA_EMPTY=off             # no ghost predictions on an empty prompt
-export DEJA_CYCLE_KEY=            # Tab stays with fzf/completion — no alternatives picker
-export DEJA_TOGGLE_EMPTY_KEY=     # Shift+↑ flips a persisted GLOBAL setting; too easy to hit
-export DEJA_CYCLE_FUZZY_KEY=      # Shift+→ would persist a global preset change; unbind
-export DEJA_CYCLE_FUZZY_BACK_KEY= # Shift+← ditto
+          tmux asdf zsh-completions zsh-autocomplete copypath safe-paste brew)
+# Platform plugins (must be final before oh-my-zsh sources below)
 case "$(uname -s)" in
-  # NOT an omz plugin: deja has to be loaded after zsh-patina, and omz
-  # sources every plugin before the patina activation below.
-  Darwin) plugins+=(brew macos) ;;
-  Linux)  plugins+=(brew zsh-autosuggestions) ;;
+  # zsh-autosuggestions is deliberately NOT an omz plugin on Darwin: it has
+  # to be sourced after zsh-patina, and omz sources every plugin before the
+  # patina activation at the end of this file. See that block for the reason.
+  Darwin) plugins+=(macos) ;;
+  Linux)  plugins+=() ;;
 esac
 
 # ── gitstatus backend (must run BEFORE oh-my-zsh.sh loads the p10k theme) ──
@@ -284,31 +279,40 @@ command -v atuin >/dev/null && eval "$(atuin init zsh)"
 # zsh-patina (syntax highlighting) — guard if binary is missing
 command -v zsh-patina >/dev/null && eval "$(zsh-patina activate)"
 
-# deja (inline autosuggestions) — loaded AFTER zsh-patina, on purpose.
-# Both wrap the same ZLE widgets, and whoever wraps last draws last: patina
-# redraws the whole line to apply its syntax colours, so when patina is
-# loaded after deja it wipes the ghost text deja draws and the autosuggestions
-# silently never appear (verified 2026-11-20: `zsh -f` + deja shows the
-# ghost, adding patina on top removes it, reversing the order brings it
-# back). Same reason zsh-autosuggestions is documented to be sourced after
-# zsh-syntax-highlighting.
+# zsh-autosuggestions (inline ghost text) — sourced AFTER zsh-patina, on
+# purpose. Both wrap the same ZLE widgets, and whoever wraps last draws last:
+# patina redraws the whole line to apply its syntax colours, so when patina
+# is loaded after the autosuggestions it wipes the ghost text and the
+# suggestions silently never appear (verified 2026-11-20 with deja, and again
+# 2026-12-04 with zsh-autosuggestions: sourced after patina the ghost is
+# drawn, sourced before it the ghost is gone).
 #
-# This cannot be an omz plugin: omz sources all of its plugins (including
-# the deja one) before the patina activation above. The bootstrap is the one
-# the omz plugin used — deja's binary writes its integration to
-# ~/.local/share/deja/init.zsh and refreshes it in the background when the
-# binary changes; `deja init zsh` only bootstraps that file on first run.
-if (( $+commands[deja] )); then
-  _deja_init_file="$HOME/.local/share/deja/init.zsh"
-  if [[ -r "$_deja_init_file" ]]; then
-    source "$_deja_init_file"
-  else
-    eval "$(deja init zsh)"
-  fi
-  unset _deja_init_file
-fi
+# This cannot be an omz plugin on Darwin: omz sources all of its plugins
+# before the patina activation above. The Linux branch still uses the omz
+# plugin, which is fine there (no patina).
+#
+# Style, strategy and async mode come from the ZSH_AUTOSUGGEST_* exports near
+# the top of this file; nothing here rebinds Tab, so it stays on
+# fzf-completion.
+#
+# Replaces deja (2026-12-04). deja 0.4.2 — the newest release upstream has —
+# cannot be loaded by dyld on macOS 26 ("__DATA_CONST segment missing
+# SG_READ_ONLY flag", exit 134), so its daemon never starts, its socket never
+# appears and the ghost text silently disappears. Ad-hoc signing does not
+# help, Homebrew 7.0.17 refuses to load the geo-fer/deja tap, and there is no
+# newer release to upgrade to. The keg stays installed; nothing sources it.
+_zas_plugin="$HOME/.oh-my-zsh/custom/plugins/zsh-autosuggestions/zsh-autosuggestions.plugin.zsh"
+[[ -r "$_zas_plugin" ]] && source "$_zas_plugin"
+unset _zas_plugin
 
 # Conda: NOT auto-initialized (saves ~580ms per shell).
 # Use direnv's `layout python` in project .envrc, or `conda activate` explicitly.
 #
 #
+# trm-cli: machine-local internal tool (guarded so other machines skip it)
+[[ -x "/Users/carakan/development/nodejs/trm/old-changes/tools/trm-cli/bin/trm-cli.ts" ]] && \
+  alias trm="/Users/carakan/development/nodejs/trm/old-changes/tools/trm-cli/bin/trm-cli.ts"
+# >>> trm-cli managed >>>
+[ -f "$HOME/.zshrc.trm-cli" ] && source "$HOME/.zshrc.trm-cli"
+# <<< trm-cli managed <<<
+

@@ -36,8 +36,8 @@ So rather than building, Homebrew is pointed at versions **asdf already installe
 ## Current layout
 
 ```
-/usr/local/Cellar/llvm/23.1.6    -> ~/.local/opt/llvm-builds/23.1.4 (real build, parked)
-/usr/local/Cellar/node/26.13.1_3 -> ~/.asdf/installs/nodejs/26.13.0 (v26.13.0)
+/usr/local/Cellar/llvm/23.1.7_1 -> ~/.local/opt/llvm-builds/23.1.4 (real build, parked)
+/usr/local/Cellar/node/26.15.0  -> ~/.asdf/installs/nodejs/26.15.0 (v26.15.0)
 /usr/local/Cellar/bun/1.4.5      -> ~/.asdf/installs/bun/1.4.5      (bun 1.4.5)
 /usr/local/Cellar/python@3.14/3.14.10 -> ~/.asdf/installs/python/3.14.10
 /usr/local/Cellar/python@3.15/3.15.2  -> ~/.asdf/installs/python/3.15.2
@@ -1263,6 +1263,16 @@ gentle-ai git-delta omp redis ripgrep kitty whatsapp` batch was mid-build in
 another shell. Never purge the cache while a build is running without that
 mtime guard: brew may still be reading a tarball it downloaded minutes ago.
 
+Result of the 2026-12-17 run: 270 cache/log candidates removed (225 cache
+entries — including `go_cache`, `go_mod_cache` (needed `chmod -R u+w` first,
+Go marks module dirs read-only), `cargo_cache` — plus 45 `Library/Logs/Homebrew`
+dirs), installed manifest unchanged (264 formulae). The 46 superseded kegs and
+3 non-cache entries (`portable-ruby/4.0.9*`, `var/homebrew/tmp/.caskroom/whatsapp`)
+the dry-run still lists were left untouched. Also deleted 3,246 dangling
+symlinks (1,922 `postgresql@17` leftovers, 1,324 from the node mirror after the
+26.15.0 swap), fixed `/usr/local/opt/llvm@23 -> ../Cellar/llvm/23.1.7_1`, and
+linked `poppler` (47 symlinks) — `brew doctor` broken-symlinks count 0.
+
 ### Same day, later: node 26.13.1_3 and llvm 23.1.6 (keg names only)
 
 Both stables moved again and neither needed a build:
@@ -1425,3 +1435,32 @@ Takeaway: an interrupted brew build leaves a keg that *looks* installed —
 `brew list` shows it and binaries run — while metadata and CMake configs are
 half-written. Before blaming a package, check for `INSTALL_RECEIPT.json` and
 compare the component-dir count against a healthy install.
+
+## Session 2026-12-17: node 26.15.0 and llvm 23.1.7_1 (keg names only)
+
+Both stables moved; neither needed a build.
+
+| formula | new keg name | content | binary reports |
+|---|---|---|---|
+| `node` | `26.15.0` | asdf `26.15.0` | v26.15.0 (npm 11.21.3) |
+| `llvm` | `23.1.7_1` | parked `~/.local/opt/llvm-builds/23.1.4` | 23.1.4 |
+
+- **node**: copied the `INSTALL_RECEIPT.json` from asdf `26.13.0` to asdf
+  `26.15.0` and rewrote `source.versions.stable` to `26.15.0`
+  (`built_as_bottle`/`poured_from_bottle = true`, `installed_on_request = true`,
+  `installed_as_dependency = false`), symlinked
+  `Cellar/node/26.15.0 -> ~/.asdf/installs/nodejs/26.15.0`, then retargeted
+  every `/usr/local` symlink pointing at `Cellar/node/26.13.1_3` to the new
+  keg (22,971 links; string substitution, not `brew link`). Removed the old
+  keg symlink; asdf's 26.13.0 install stays.
+- **llvm**: rewrote the parked build receipt's `source.versions.stable` to
+  `23.1.7_1`, symlinked
+  `Cellar/llvm/23.1.7_1 -> ~/.local/opt/llvm-builds/23.1.4`, repointed
+  `/usr/local/opt/llvm` to `../Cellar/llvm/23.1.7_1`, removed the old
+  `23.1.6` label symlink; `/usr/local/lib/libLLVM-23.dylib` still resolves
+  to the parked build.
+- **Verified**: `brew outdated` empty for both; `brew info` installed
+  versions `node 26.15.0` and `llvm 23.1.7_1`; `/usr/local/bin/node
+  --version` → v26.15.0, `npm --version` → 11.21.3; asdf shim still resolves
+  `v22.23.0`; `/usr/local/opt/llvm/bin/llvm-config --version` → 23.1.4 and
+  `clang --version` → Homebrew clang 23.1.4.

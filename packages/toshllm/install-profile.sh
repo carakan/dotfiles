@@ -4,11 +4,16 @@
 #   packages/toshllm/install-profile.sh [profile.json ...] [--activate]
 #
 # ToshLLM keeps its engine profiles in the app's defaults domain
-# `dev.engel.toshllm`, key `profiles` (a JSON array, one object per profile,
-# each with a `name`, an `id` and the engine knobs the app turns into
+# `dev.engel.toshllm`, key `multiServerProfiles` (a JSON array, one object per
+# profile, each with a `name`, an `id` and the engine knobs the app turns into
 # llama-server flags). The UI edits that array; this script writes the same
 # array so a profile can be versioned here and applied without clicking
 # through the app.
+#
+# App 0.89.0 renamed that key: it now writes `multiServerProfiles` and ignores
+# the older `profiles` key, so a profile installed under the old name silently
+# disappears. The script detects which key the installed app uses (the one it
+# already has in its plist) and writes that one.
 #
 # Without arguments every profile in packages/toshllm/profiles/ is installed
 # and "qwen4" is activated when it is among them. With explicit files only
@@ -43,6 +48,7 @@ done
 if [ "${#profile_files[@]}" -eq 0 ]; then
   while IFS= read -r f; do profile_files+=("$f"); done < <(ls -1 "$REPO_DIR"/profiles/*.json)
   activate_name="qwen4"
+  activate=1
 else
   activate_name="$(basename "${profile_files[${#profile_files[@]}-1]}" .json)"
 fi
@@ -68,7 +74,8 @@ plist_path = os.path.expanduser("~/Library/Preferences/%s.plist" % domain)
 with open(plist_path, "rb") as fh:
     plist = plistlib.load(fh)
 
-raw = plist.get("profiles", b"[]")
+key = "multiServerProfiles" if "multiServerProfiles" in plist else "profiles"
+raw = plist.get(key) or plist.get("multiServerProfiles") or plist.get("profiles") or b"[]"
 profiles = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
 
 for path in paths:
@@ -84,7 +91,8 @@ for path in paths:
     print("profile %r installed" % name)
 
 payload = json.dumps(profiles, separators=(",", ":")).encode()
-subprocess.run(["defaults", "write", domain, "profiles", "-data", payload.hex()], check=True)
+subprocess.run(["defaults", "write", domain, key, "-data", payload.hex()], check=True)
+print("written to key %r" % key)
 print("%d profiles in the domain" % len(profiles))
 
 if activate and any(json.load(open(p)).get("name") == activate_name for p in paths):

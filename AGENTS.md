@@ -93,9 +93,12 @@ looks arbitrary, the changelog has the incident behind it.
   `registry.npmjs.org` answer. Go module builds and Rust builds cannot compile
   here — use the official release binary (brew doc). Vendored Go and npm
   builds work.
-- Known broken: `awscli`, `sphinx-doc`, `gobject-introspection` (no binary),
+- Known broken: `sphinx-doc`, `gobject-introspection` (no binary),
   `meson` tracebacks — site-packages lost in the python-keg swap. Reinstall;
-  not a python rebuild.
+  not a python rebuild. `awscli` builds from source on Tier 3; if `brew
+  reinstall awscli` fails in `_awscrt` (missing `libaws-c-auth.1.0.dylib`,
+  undeclared `aws_event_loop_group_new_static_default`), upgrade its CRT deps
+  first (`brew upgrade aws-c-io aws-c-common aws-c-auth s2n`), then reinstall.
 - asdf's python and brew's framework python disagree on paths: bridge with a
   `.pth` in the asdf install's site-packages listing both directories.
 
@@ -248,7 +251,8 @@ looks arbitrary, the changelog has the incident behind it.
   release, so `git -C ~/.oh-my-zsh pull --ff-only` is the update. The
   third-party clones under `~/.oh-my-zsh/custom/{plugins,themes}` are pulled
   the same way (zsh-completions, zsh-syntax-highlighting, zsh-autosuggestions,
-  alias-tips, powerlevel10k). Nothing here is managed by the repo, so
+  alias-tips, powerlevel10k, zsh-autocomplete). Nothing here is managed by the
+  repo, so
   a bump is machine state only — but if the **gitstatus daemon** in
   `~/.cache/gitstatus/` ever stops matching p10k's
   `gitstatus/usrbin/gitstatusd` (compare sha256), copy it over or the prompt
@@ -278,7 +282,7 @@ looks arbitrary, the changelog has the incident behind it.
   only, no pixel protocols; `bin/clipcopy` is the tmux↔system clipboard sink.
 - **mosh is forbidden with Termius** — the client sends no terminal type,
   mosh-server clamps to 8 colours and loses scrollback. Do not retry.
-- **delta 0.23.0 + lazygit 0.66.3** (`packages/git/gitconfig`,
+- **delta 0.23.0 + lazygit 0.68.0** (`packages/git/gitconfig`,
   `packages/lazygit/config.yml`, `packages/delta/themes.gitconfig`): delta is
   git's pager via `--features=lazygit-carakan`, the only locally defined theme.
   lazygit ignores unknown features silently, so a typo there downgrades the
@@ -299,6 +303,18 @@ looks arbitrary, the changelog has the incident behind it.
   `packages/git/gitconfig` also carries a commented **layout cookbook**:
   every delta option that changes the diff layout, one alternative value
   per line, to A/B on top of the theme — uncomment one line at a time.
+- **lazygit 0.68.0 options** (`packages/lazygit/config.yml`; installed via
+  brew, so `brew upgrade lazygit` is the update path): `update.days: 0` turns
+  lazygit's own update checker off (manual check stays on `u` in status);
+  `git.skipHookPrefixes` (array; replaced the `skipHookPrefix` string) skips
+  pre-commit hooks for `WIP`/`fixup!`/`squash!`/`amend!` — the first entry
+  backs `w` "commit without pre-commit hook"; new line-blame keybindings are
+  `keybinding.main.showOriginOfLine: <enter>` (diff view: jump to the commit
+  that last changed a `-`/context line) with universal `jumpBack`/`jumpForward`
+  on `<alt+left>`/`<alt+right>` (or `<alt+b>`/`<alt+f>`) and `showCommitMessage`
+  on `u` (popup the commit message over the diff). 0.68 removed
+  `gui.sidePanelWidth` (use `expandedSidePanelWeight`) and the `default`
+  value of `git.log.order`.
 - **lazygit-ai is read-only by construction** (`bin/lazygit-ai`,
   `packages/lazygit/prompt`, `packages/lazygit/check-lazygit-ai.sh`): the
   staged diff never goes to the model. The script writes `DIGEST` (recent
@@ -411,12 +427,16 @@ Rules:
   b13071) on `127.0.0.1:8080`; its API key is in `~/.config/toshllm/api-key`
   (`TOSHLLM_API_KEY` overrides it). `bin/lazygit-ai` talks to it.
 - Engine profiles live in the app's defaults domain `dev.engel.toshllm` (key
-  `profiles`, a JSON array). The repo copy is
+  `multiServerProfiles` since app 0.89.0 - the older `profiles` key is
+  ignored, so a profile written there disappears silently; the value is a
+  JSON array). The repo copy is
   `packages/toshllm/profiles/<name>.json`; install it with
-  `packages/toshllm/install-profile.sh` (idempotent, backs the plist up to
-  `~/.local/state/toshllm/`). **The app reads its defaults at launch**:
+  `packages/toshllm/install-profile.sh` (idempotent, detects the key the
+  installed app uses, backs the plist up to `~/.local/state/toshllm/`).
+  **The app reads its defaults at launch**:
   restart ToshLLM *and* restart the engine - the command line is built when
-  the engine starts - for a profile to take effect.
+  the engine starts - for a profile to take effect. Install *after* quitting
+  the app: it caches its defaults in memory and writes them back on quit.
 - `packages/toshllm/profiles/qwen4.json` is the tuned profile for the local
   Qwen4-35B-A3B (MoE): the 12 GB sparse `per_layer_token_embd` table is
   pinned to CPU, the experts live in VRAM (`ncmoe 24` + `--moe-cache-mib`),
@@ -450,9 +470,12 @@ Rules:
   on quit - install a profile *after* quitting the app, then relaunch it.
 - **The `qwen4` profile runs llama.cpp's Dynamic MoE** (`--dynamic-moe on` in
   `extraArgs`, and the profile also sets the app's *own* switch -
-  `autoKVMode=dmoe`, `dynamicMoe`/`dynamicMoEEnabled=true` - so the engine
-  panel shows "Dynamic MoE" instead of off; the panel shows the app's field,
-  never the flags it ends up passing). The planner keeps every expert in RAM
+  `autoKVMode=dmoe` - so the engine panel shows "Dynamic MoE" instead of off;
+  the panel shows the app's field, never the flags it ends up passing). That
+  panel switch is *derived* from `autoKVMode`: the app stores no
+  `dynamicMoe`/`dynamicMoeEnabled` key at all and drops those keys from a
+  profile it reads, so the repo profile carries `autoKVMode` alone. The
+  planner keeps every expert in RAM
   and caches a hot slice in VRAM: worth ~48% decode, 1.6x on the task suite,
   and it makes a 256k window free (second profile `qwen4-256k`). Two traps:
   `--no-mmproj-offload` makes the planner refuse to load the model
@@ -478,6 +501,54 @@ Rules:
   A delegation that "works" proves nothing about which model a subagent
   used: check `resolvedModel` in the session file
   (`~/.omp/agent/sessions/<project>/*.jsonl`).
+
+## 9. FineTune (per-app volume + EQ)
+
+- **Installed: MinecraftNerrd1337 fork v2.0.2**, not upstream ronitsingh10
+  1.9.0. The fork is based on upstream 1.9.0 and adds the EQ Manager,
+  minimum/linear-phase FIR convolution, Equalizer APO import/export, per-DAC
+  AutoEQ and DAC hardware-volume plugins; upstream had not shipped since
+  July 2026 while the fork shipped v2.0.0–2.0.2 (Nov–Dec 2026). Installed
+  manually to `/Applications/FineTune.app` from the fork's GitHub release
+  (`FineTune.dmg`, sha256 `1316161d64c5e8b31a4dd82855286c8554a2241d77253ae98cb87595748d958a`
+  for v2.0.2), because the `finetune` cask is upstream only.
+- **Brew cask uninstalled** (`brew uninstall --cask finetune`, 2026-12-15) so
+  `brew upgrade`/`brew bundle` cannot replace the fork with upstream; the
+  Brewfile comment records why. Reinstall/update by downloading the fork
+  release, copying `FineTune.app` over `/Applications/`, and
+  `xattr -dr com.apple.quarantine /Applications/FineTune.app` (the fork is
+  self-signed "FineTune ZebraPaw", not notarized; Gatekeeper rejects it until
+  quarantine is stripped or "Open Anyway" is clicked).
+- **Settings** live in `~/Library/Application Support/FineTune/settings.json`
+  (JSON, not defaults/plist), read once at launch; edit with the app quit.
+  `packages/finetune/apply-settings.sh` is the tracked, idempotent
+  configuration: Loudness Compensation + Loudness Equalization on, built-in
+  **Acoustic** preset (`[0,1,2,2,1,0,1,2,2,1]`) on all installed audio apps.
+  Launch at Login is an SMAppService toggle (Settings → General); the app
+  mirrors it into `settings.json`, writing the field alone does not register.
+- **Sony WH-1000XM6**: the **Super Review** AutoEQ profile (the source
+  FineTune's catalog dedup picks: Super Review is in its priority list,
+  Kuulokenurkka is not) is stored as a `created` user preset with stable id
+  `sony-wh-1000xm6-super-review`, engine `matchedBiquad` (no latency, exact at
+  the device rate), preamp -4.6 dB, 10 filters; source text
+  `packages/finetune/sony-wh-1000xm6-super-review.txt`. `deviceAutoEQ` maps
+  the headset's CoreAudio UID `58-18-62-3B-DD-48:output` (from
+  `/Library/Preferences/Audio/com.apple.audio.SystemSettings.plist`, key
+  `device.<uid>`) to it. The headset is paired but not connected — the
+  correction activates when it connects. **Trap:** storing it as an
+  `imported` entry (file + `autoEQUserProfiles`) makes FineTune re-parse the
+  txt at launch (float32 Q) and split it into a fresh UUID preset each time;
+  store it as `created` instead.
+- **Permission**: FineTune needs **Screen & System Audio Recording**; granted
+  2026-12-15 (`kTCCServiceAudioCapture` and `kTCCServiceBluetoothAlways` both
+  auth_value 2). Before that the menu bar panel shows "Grant Access" and no
+  app audio is tapped.
+- **Boom 3D removed 2026-12-15**: app, LaunchAgent helper, preferences,
+  caches, app support and logs deleted, and the shared HAL plugin
+  `/Library/Audio/Plug-Ins/HAL/BoomAudio.driver` was removed with
+  `launchctl kickstart -k system/com.apple.audio.coreaudiod` to reload
+  CoreAudio. Boom 2 (1.7.22, `/Applications/Boom 2.app`) is a separate Global
+  Delight app and was left installed.
 
 ## Gotchas that bite outside their section
 

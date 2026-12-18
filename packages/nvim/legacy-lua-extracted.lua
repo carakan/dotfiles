@@ -43,6 +43,41 @@
 -- SECTION 2 — the former `lua << EOF` block, verbatim (now executed via dofile)
 -- ----------------------------------------------------------------------------
 vim.g.colors_name = 'new-railscasts';
+
+-- ── Diagnostic underlines: curly (undercurl) + severity colour ───────────
+-- The live theme (new-railscasts) defines DiagnosticUnderline* with
+-- `gui=undercurl` + `guisp=…` ONLY. Both are GUI-only attributes: a terminal
+-- ignores them, so vim fell back to a plain STRAIGHT underline drawn in the
+-- default foreground colour (white-ish) — the "white straight underline"
+-- symptom. nvim's `undercurl` attribute is applied to the terminal as well,
+-- and `sp` becomes SGR 58 (special underline colour). kitty renders both
+-- (Smulx/Setulc) and tmux 3.8 forwards them.
+-- Colours are the same palette the new modular theme uses
+-- (packages/nvim/lua/theme.lua → palette.undercurl_*), so the FLIP cutover
+-- looks identical. Defined before the requires below so they survive even if
+-- a plugin load aborts this file.
+local diagnostic_underline_colors = {
+  Error = "#891900",
+  Warn  = "#a82103",
+  Info  = "#d32a00",
+  Hint  = "#5cbe97",
+}
+local function apply_diagnostic_underlines()
+  for severity, color in pairs(diagnostic_underline_colors) do
+    vim.api.nvim_set_hl(0, "DiagnosticUnderline" .. severity, {
+      undercurl = true,
+      sp = color,
+    })
+  end
+end
+apply_diagnostic_underlines()
+-- The theme redefines these groups on every colourscheme change, so re-apply
+-- them afterwards (same pattern as the Scrollbar* groups below).
+vim.api.nvim_create_autocmd("ColorScheme", {
+  group = vim.api.nvim_create_augroup("DiagnosticUnderline", { clear = true }),
+  callback = apply_diagnostic_underlines,
+})
+
 require("nvim-surround").setup({});
 require("bufferline").setup({
         options = {
@@ -339,93 +374,85 @@ require('lualine').setup({
   tabline = {},
   extensions = {'fzf', 'fugitive', 'nvim-tree', 'quickfix'},
 })
-require('nvim-treesitter.configs').setup({
-    textobjects = {
-      select = {
-        enable = true,
-        lookahead = true, -- Automatically jump forward to textobj, similar to targets.vim
-        keymaps = {
-          -- You can use the capture groups defined in textobjects.scm
-            ["ak"] = { query = "@block.outer", desc = "around block" },
-            ["ik"] = { query = "@block.inner", desc = "inside block" },
-            ["ac"] = { query = "@class.outer", desc = "around class" },
-            ["ic"] = { query = "@class.inner", desc = "inside class" },
-            ["af"] = { query = "@function.outer", desc = "around function " },
-            ["if"] = { query = "@function.inner", desc = "inside function " },
-            ["aa"] = { query = "@parameter.outer", desc = "around argument" },
-            ["ia"] = { query = "@parameter.inner", desc = "inside argument" },
-        },
-      },
-      move = {
-        enable = true,
-        set_jumps = true, -- whether to set jumps in the jumplist
-        goto_next_start = {
-          [']m'] = '@function.outer',
-          [']]'] = '@class.outer',
-        },
-        goto_next_end = {
-          [']M'] = '@function.outer',
-          [']['] = '@class.outer',
-        },
-        goto_previous_start = {
-          ['[m'] = '@function.outer',
-          ['[['] = '@class.outer',
-        },
-        goto_previous_end = {
-          ['[M'] = '@function.outer',
-          ['[]'] = '@class.outer',
-        },
-      },
-      swap = {
-        enable = true,
-        swap_next = {
-          ['<leader>a'] = '@parameter.inner',
-        },
-        swap_previous = {
-          ['<leader>A'] = '@parameter.inner',
-        },
-      },
-    },
-  matchup = {
-    enable = true,  -- mandatory, false will disable the whole extension
-    disable_virtual_text = false,
-    -- [options]
-  },
-  ensure_installed = {
-    'bash', 'css', 'comment', 'diff', 'dockerfile', 'eex', 'elixir', 'embedded_template', 'erlang', 
-    'git_rebase', 'git_config', 'gitattributes', 'gitcommit', 'gitignore', 'glimmer', 'gpg', 
-    'graphql', 'html', 'http', 'heex', 'javascript', 'json', 'json5', 'jsonc', 'lua', 
-    'markdown', 'markdown_inline', 'pem', 'php', 'python', 'readline', 'regex', 'ruby', 'rust', 
+-- nvim-treesitter `main` (the rewrite) dropped the per-language `configs` module
+-- and the `matchup`/`autotag`/`playground`/`incremental_selection`/`folding`
+-- options that lived in it. What remains: parsers + queries + indent (plugin),
+-- highlighting (Neovim's own), textobjects (their own plugin).
+-- `ensure_installed` is now `languages`; `highlight` is Neovim's, so it is not
+-- configured here (nvim's built-in highlighter runs it, as before).
+require('nvim-treesitter').setup({
+  -- Where the parsers already live (master's default install dir; nvim also
+  -- has this on its runtimepath). The rewrite defaults to stdpath('data')/site,
+  -- which would re-download every parser into a second location.
+  install_dir = '/usr/local/lib/nvim',
+  languages = {
+    'bash', 'css', 'comment', 'diff', 'dockerfile', 'eex', 'elixir', 'embedded_template', 'erlang',
+    'git_rebase', 'git_config', 'gitattributes', 'gitcommit', 'gitignore', 'glimmer', 'gpg',
+    'graphql', 'html', 'http', 'heex', 'javascript', 'json', 'json5', 'jsonc', 'lua',
+    'markdown', 'markdown_inline', 'pem', 'php', 'python', 'readline', 'regex', 'ruby', 'rust',
     'scss', 'ssh_config', 'sql', 'toml', 'tsx', 'typescript', 'vim', 'vue', 'xml', 'yaml'
   },
-  highlight = {
-    enable = false,
-    additional_vim_regex_highlighting = false,
-  },
-  playground = {
-    enable = false, -- archived upstream (nvim-treesitter/playground); likely source of the
-    -- VimEnter→BufEnter treesitter 'range' (nil) crash on 0.12.5. Native :Inspect covers it.
-    disable = {},
-    updatetime = 25,
-    persist_queries = false,
-  },
-  autotag = {
-    enable = false,
-  },
-  incremental_selection = {
-    enable = true,
-    keymaps = {
-      init_selection = "gnn",
-      node_incremental = "grn",
-      scope_incremental = "grc",
-      node_decremental = "grm",
-    },
-  },
-  indent = {
-    enable = true
-  },
-  folding = { enable = true }
 })
+require('nvim-treesitter-textobjects').setup({
+  select = {
+    lookahead = true, -- Automatically jump forward to textobj, similar to targets.vim
+  },
+  move = {
+    set_jumps = true, -- whether to set jumps in the jumplist
+  },
+})
+-- The rewrite no longer registers the keymaps itself; they are defined here.
+-- Same bindings as the old nvim-treesitter master config.
+local ts_select = function(query)
+  require('nvim-treesitter-textobjects.select').select_textobject(query, 'textobjects')
+end
+for _, pair in ipairs({
+  { 'ak', '@block.outer' },
+  { 'ik', '@block.inner' },
+  { 'ac', '@class.outer' },
+  { 'ic', '@class.inner' },
+  { 'af', '@function.outer' },
+  { 'if', '@function.inner' },
+  { 'aa', '@parameter.outer' },
+  { 'ia', '@parameter.inner' },
+}) do
+  vim.keymap.set({ 'x' }, pair[1], function() ts_select(pair[2]) end, { desc = 'textobject ' .. pair[2] })
+end
+local ts_move = function(dir, query)
+  require('nvim-treesitter-textobjects.move')[dir](query, 'textobjects')
+end
+for _, pair in ipairs({
+  { ']m', 'goto_next_start', '@function.outer' },
+  { ']]', 'goto_next_start', '@class.outer' },
+  { ']M', 'goto_next_end', '@function.outer' },
+  { '][', 'goto_next_end', '@class.outer' },
+  { '[m', 'goto_previous_start', '@function.outer' },
+  { '[[', 'goto_previous_start', '@class.outer' },
+  { '[M', 'goto_previous_end', '@function.outer' },
+  { '[]', 'goto_previous_end', '@class.outer' },
+}) do
+  vim.keymap.set({ 'n', 'x' }, pair[1], function() ts_move(pair[2], pair[3]) end, { desc = 'textobject move ' .. pair[3] })
+end
+vim.keymap.set('n', '<leader>a', function()
+  require('nvim-treesitter-textobjects.swap').swap_next('@parameter.inner')
+end, { desc = 'textobject swap next' })
+vim.keymap.set('n', '<leader>A', function()
+  require('nvim-treesitter-textobjects.swap').swap_previous('@parameter.inner')
+end, { desc = 'textobject swap previous' })
+-- The rewrite does not set indentexpr by itself (master's `indent.enable` did).
+-- Only for filetypes that actually have a parser installed.
+vim.api.nvim_create_autocmd('FileType', {
+  callback = function(ev)
+    local installed = require('nvim-treesitter').get_installed()
+    if vim.tbl_contains(installed, vim.bo[ev.buf].filetype) then
+      vim.bo[ev.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+    end
+  end,
+})
+-- NOTE: `incremental_selection` (gnn/grn/grc/grm) has no equivalent in the
+-- rewrite: nvim-treesitter main dropped it and Neovim 0.12 only ships the
+-- internal vim.treesitter._select helper. Re-add via a maintained plugin if
+-- those keymaps are wanted back.
 require("nvim-web-devicons").set_icon({
   ["config.ru"] = {
     icon = "",
@@ -525,18 +552,35 @@ require('ccc').setup({
 --       },
 --    }})
 -- end
--- nvim-scrollbar v2 (the dein pin is refactor/v2; v2 rejects v1 option names
--- outright). Mapped per CHANGELOG 2026-11-16: handlers -> providers (cursor/
--- diagnostic/search/marks default on, so only gitsigns is named; ale stays
--- off), handle -> scrollbar.thumb with color -> highlight.bg, marks.<T>.color
--- -> marks.<T>.highlight.fg, folds=1000 -> unit="screenline", show/max_lines
--- moved inside the scrollbar block; show_in_active_only=false is v2's
--- visibility="all" default and is dropped.
+-- nvim-scrollbar v2 (migrated 2026-10-22; v1 options are rejected outright):
+-- handlers -> providers, handle -> scrollbar.thumb (color -> highlight.bg),
+-- marks.color -> marks.<Type>.highlight.fg, folds = 1000 -> unit = "screenline".
+-- Top level only accepts set_highlights/exclude/providers/marks/scrollbar/minimap.
+-- This file IS live: packages/vim/vimrc.local dofile()s it (the chain is
+-- ~/.vimrc -> ~/.vimrc.local -> here). Keep the block in sync with
+-- packages/nvim/lua/plugins/scrollbar.lua, the copy the future FLIP config
+-- (plugins.lua) will load.
+--
+-- Git mark colors, migrated from the v1 `hi` table at vimrc.local:280-285.
+-- v1 names were ScrollbarGit*Handle; v2 renamed the overlap groups to
+-- *Thumb and the renderer draws *Thumb, so the old names colored a dead
+-- alias and the thumb segments lost their inversion. Defined BEFORE setup so
+-- the2026-10-24 highlights fix (23ab49d) treats them as the final public
+-- definitions when it builds the derived groups. The ColorScheme autocmd is
+-- registered AFTER setup, so it runs after the plugin's own handler and
+-- restores the pairs after `hi clear` / a theme switch.
+local git_mark_highlights = function()
+  vim.api.nvim_set_hl(0, 'ScrollbarGitAdd',         { bg = '#008700', fg = '#b9eeb8' })
+  vim.api.nvim_set_hl(0, 'ScrollbarGitAddThumb',    { bg = '#b9eeb8', fg = '#008700' })
+  vim.api.nvim_set_hl(0, 'ScrollbarGitChange',      { bg = '#573054', fg = '#C643C6' })
+  vim.api.nvim_set_hl(0, 'ScrollbarGitChangeThumb', { bg = '#C643C6', fg = '#573054' })
+  vim.api.nvim_set_hl(0, 'ScrollbarGitDelete',      { bg = '#FF5D4F', fg = '#ff8378' })
+  vim.api.nvim_set_hl(0, 'ScrollbarGitDeleteThumb', { bg = '#ff8378', fg = '#FF5D4F' })
+end
+git_mark_highlights()
 require('scrollbar').setup({
   set_highlights = true,
-  providers = {
-    gitsigns = true, -- Requires gitsigns.nvim
-  },
+  providers = { gitsigns = true },  -- cursor/diagnostic/search default on in v2
   marks = {
     Cursor = { highlight = { fg = '#afafaf' }, text = '◂', priority = 3 },
     Search = { highlight = { fg = '#0095CB' }, text = { "-", "=" } },
@@ -551,15 +595,21 @@ require('scrollbar').setup({
   },
   scrollbar = {
     show = true,
-    max_lines = false, -- disables if no. of lines in buffer exceeds this
-    unit = "screenline", -- v2 replacement for folds=1000 (no line limit)
+    visibility = 'all',   -- was show_in_active_only = false
+    max_lines = false,
+    unit = 'screenline',  -- was folds = 1000
     thumb = {
-      text = " ",
-      highlight = { bg = '#6f6f6f' },
-      hide_if_all_visible = true, -- Hides thumb if all lines are visible
+      text = ' ',
+      highlight = { bg = '#6f6f6f' },  -- was handle.color
+      hide_if_all_visible = true,
       blend = 40,
     },
+    track = { highlight = { bg = "#1f1f1f", blend = 0 }},
   },
+})
+vim.api.nvim_create_autocmd('ColorScheme', {
+  group = vim.api.nvim_create_augroup('ScrollbarGitColors', { clear = true }),
+  callback = git_mark_highlights,
 })
 require("gitlinker").setup({});
 require("octo").setup({
@@ -670,6 +720,29 @@ require("tailwind-tools").setup({
   -- your configuration
 })
 
+-- Message noise filter (2026-10-22): one place to decide which notifications
+-- are silenced. This is snacks' own notifier filter - `filter` runs when a
+-- notification is queued, and returning false hides the toast (the message is
+-- still recorded in the notifier history, so nothing is lost).
+--
+-- Add a Lua pattern to MSG_NOISE and every notification matching it is
+-- silenced. Nothing here is treesitter-specific.
+--
+-- Note the two channels: this only covers notifications (vim.notify). C-level
+-- messages (`:messages` output and errors raised by nvim's own callback layer)
+-- bypass vim.notify entirely - measured: wrapping vim.api.nvim_echo catches
+-- none of them, and noice's messages view has no content filter (only
+-- view/view_error routing).
+--
+-- NVIM_MSG_FILTER_DEBUG=1 logs what was dropped to
+-- stdpath('log')/msg-filter.log instead of discarding it silently.
+local MSG_NOISE = {
+  'attempt to call method',      -- treesitter callback error (nvim >= 0.12 node API)
+  'Decoration provider',         -- ... reported as a decoration provider
+  'vim/treesitter%.lua',
+}
+local msg_debug = vim.env.NVIM_MSG_FILTER_DEBUG == '1'
+
 require("snacks").setup({
   bigfile = { enabled = true },
   dashboard = { enabled = false },
@@ -692,6 +765,22 @@ require("snacks").setup({
     },
   },
   input = { enabled = false },
+  notifier = {
+    enabled = true,
+    filter = function(notif)
+      local text = type(notif.msg) == 'string' and notif.msg or vim.inspect(notif.msg)
+      for _, pat in ipairs(MSG_NOISE) do
+        if text:find(pat) then
+          if msg_debug then
+            local f = vim.fn.stdpath('log') .. '/msg-filter.log'
+            vim.fn.writefile({ os.date('%Y-%m-%d %H:%M:%S') .. ' dropped: ' .. text }, f)
+          end
+          return false
+        end
+      end
+      return true
+    end,
+  },
   picker = { enabled = false },
   quickfile = { enabled = true },
   scope = { enabled = true },
