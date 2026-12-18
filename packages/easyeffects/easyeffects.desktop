@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=EasyEffects
+GenericName=Sound Enhancer
+Comment=Run EasyEffects and keep its sink as the default output
+Exec=/home/carakan/dotfiles/packages/easyeffects/ensure-audio.sh
+Icon=com.github.wwmm.easyeffects
+Terminal=false
+Categories=AudioVideo;Audio;
+X-GNOME-Autostart-Delay=3

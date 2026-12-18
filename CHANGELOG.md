@@ -157,6 +157,73 @@ was reached lives here.
   `launchctl list` has no globaldelight entries; `/Library/Audio/Plug-Ins/HAL`
   now holds only `ParrotAudioPlugin.driver`; Boom 2 paths remain (untouched).
 
+### packages/easyeffects — Media preset + autostart that keeps its sink the default output
+
+- **What changed**: new `packages/easyeffects/` — `Media.json` (output preset:
+  4-band EQ → bass_enhancer → maximizer), `easyeffects.desktop` (XDG
+  autostart), `ensure-audio.sh` (starts EasyEffects and keeps "Easy Effects
+  Sink" the default playback sink). `install-linux.yaml` links the desktop
+  entry into `~/.config/autostart/`, links the preset into
+  `~/.local/share/easyeffects/output/`, and chmods the helper. The live
+  autostart entry and preset are symlinks to the repo copies.
+- **Why**: EasyEffects 8.1.2 did nothing out of the box for media: it creates
+  the "Easy Effects Sink" virtual sink but never makes it the default, so
+  audio played to the hardware sink bypassed the effect chain entirely — and
+  it had no autostart, so it did not survive reboots. `wpctl set-default`
+  accepts only a numeric node id, and that id changes every time EasyEffects
+  recreates the sink, so a one-shot "set default" is not enough — the default
+  must be re-asserted after each restart.
+- **How it works**: `ensure-audio.sh` forks a background poller that watches
+  `wpctl status` for the sink's node id and runs `wpctl set-default <id>`
+  whenever that id *changes*, then execs EasyEffects so the process is tied to
+  the login session and the poller dies on logout. The poller acts only on id
+  changes, so it never fights a manual default-device switch. The Media preset
+  is a gentle V-curve (lo-shelf +2 dB @80 Hz, -1 dB @250 Hz, +1.5 dB @3.5 kHz,
+  hi-shelf +2 dB @9 kHz) plus a subtle bass enhancer and a maximizer at -2 dB
+  for loudness; the bass-enhancer stage is the toggleable bass boost.
+- **Evidence**: loading `Media` wrote `equalizerrc`/`bassEnhancerrc`/
+  `maximizerrc` with exactly those values. Playing a test tone through the
+  sink brought up the live chain `easyeffects_sink → ee_soe_equalizer →
+  ee_soe_bass_enhancer → ee_soe_maximizer → ee_soe_output_level →
+  alsa_output…1f.3` (effects are lazily instantiated on first audio — an idle
+  graph shows only the visualizers, which is normal). End-to-end: after
+  `wpctl set-default 46` (hardware), running the helper re-asserted the Easy
+  Effects Sink within 3 s. `desktop-file-validate` passes and the icon
+  `com.github.wwmm.easyeffects.svg` is present.
+- **Verify**: `easyeffects -p` lists "Media"; with audio playing,
+  `pw-link -l | grep ee_soe` shows the equalizer/bass_enhancer/maximizer nodes
+  in the chain; after a reboot + login, EasyEffects starts and the Easy
+  Effects Sink is the default output.
+
+### packages/sh/zshenv — linuxbrew on PATH so the phone tmux autostart fires on Ubuntu
+
+- **What changed**: `packages/sh/zshenv` now prepends
+  `/home/linuxbrew/.linuxbrew/bin` to PATH, guarded by `-d` so macOS (no
+  `/home/linuxbrew`) stays inert.
+- **Why**: the tmux autostart block at `packages/sh/zshrc:13` guards on
+  `(( $+commands[tmux] ))` and runs long before `zshrc-linux` sources
+  `brew shellenv` (`zshrc:209`) — the only other place linuxbrew enters PATH.
+  On Ubuntu tmux lives **only** in linuxbrew, so at line 13 it is not on PATH
+  yet: the block silently skips on every phone SSH login, the user lands in a
+  bare shell, and a hand-run `tmux attach` reads `clear-on-attach off` (the
+  server default `tmux.conf:403` sets at server start) → primary screen →
+  Termius keeps the swipe for its own scrollback → no mobile scrolling. macOS
+  never hit this (tmux at `/usr/local/bin`, on PATH from boot), which is why
+  the 2026-12-14 zshrc un-gating looked complete but the bug returned on
+  Ubuntu after the 2026-12-15 11:39 reboot reset the server option to off.
+- **Evidence**: post-reboot the phone shell's PATH had no linuxbrew and the
+  block was skipped (`clear-on-attach` stayed `off`, client attached by hand
+  at 12:37). With the zshenv fix, a login shell evaluated at the block's exact
+  position (minimal ZDOTDIR: real zshenv, no omz/zshrc-linux) reports
+  `AT-BLOCK: FIRES`, `command -v tmux` → `/home/linuxbrew/.linuxbrew/bin/tmux`,
+  PATH ordered `.local/bin → linuxbrew → system`. An end-to-end simulated
+  phone login (`env -i` + `SSH_CONNECTION`, real `.zshrc`, throwaway
+  `e2etest` session) attached a tmux client — the block fired and exec'd the
+  attach — without disturbing the desktop/phone clients on `main`.
+- **Verify**: reconnect from Termius (fresh SSH login): it auto-attaches to
+  tmux on the alternate screen and swipes scroll. The live server was also set
+  `tmux set -s clear-on-attach on` as an immediate mitigation.
+
 ## 2026-12-14
 
 ### tmux/zshrc — Termius mobile swipe scrolling restored on Ubuntu

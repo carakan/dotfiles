@@ -8,6 +8,22 @@ case ":$PATH:" in
   *":/usr/local/bin:"*) ;;                                       # already present
   *) export PATH="/usr/local/bin:/usr/local/sbin${PATH:+:$PATH}" ;;
 esac
+# linuxbrew (Ubuntu/Omarchy pattern): its bin must be on PATH BEFORE the tmux
+# autostart block near the top of packages/sh/zshrc runs. That block guards on
+# $+commands[tmux] and executes at zshrc:13 — long before zshrc-linux sources
+# `brew shellenv` (zshrc:209), the only other place linuxbrew enters PATH. So
+# without this, every Ubuntu phone SSH login silently skips the block (tmux
+# not yet on PATH), lands in a bare shell, and the hand-run `tmux attach`
+# reads clear-on-attach off -> primary screen -> Termius swipes never become
+# tmux events (no mobile scrolling). Measured 2026-12-15 after the 11:39
+# reboot: the phone shell PATH had no linuxbrew, block skipped, option stayed
+# off. The -d guard keeps macOS (no /home/linuxbrew) inert.
+if [[ -d /home/linuxbrew/.linuxbrew/bin ]]; then
+  case ":$PATH:" in
+    *":/home/linuxbrew/.linuxbrew/bin:"*) ;;
+    *) export PATH="/home/linuxbrew/.linuxbrew/bin${PATH:+:$PATH}" ;;
+  esac
+fi
 # ~/.local/bin stays BEFORE /usr/local/bin: repo bin scripts shadow system
 # copies predictably on sshd exec channels and everywhere else.
 case ":$PATH:" in

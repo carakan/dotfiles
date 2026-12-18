@@ -47,6 +47,20 @@ model, and stop the model before starting ComfyUI. Any OOM or
 `hipErrorLaunchFailure` right after one of them started is usually just the
 other one still holding VRAM.
 
+### Manual switching (Ubuntu only)
+
+The two units declare mutual `Conflicts=`, so `start` on one implicitly stops
+the other — switching is a single command, no manual `stop` first:
+
+```sh
+systemctl --user start comfyui.service     # stops the LLM, starts ComfyUI
+systemctl --user start strata-q40.service  # stops ComfyUI, starts the LLM
+```
+
+These are systemd **user** units (symlinked from `~/.config/systemd/user/` into
+`packages/systemd/`). Ubuntu/Linux only — macOS has no systemd, so this switch
+does not apply there.
+
 ---
 
 ## Failure modes (seen on this machine, with recovery)

@@ -5,7 +5,7 @@ modelRoles:
   worker: minimax-code/MiniMax-M3
   advisor: zai/glm-5.3:high
   review: zai/glm-5.3-flash:high
-  default: minimax-code/MiniMax-M3.1-Flash:high
+  default: minimax-code/DeepSeek-Flash
 # The local Strata server (the abliterated Qwen4-35B-A3B on the RX 6800 XT).
 # Switch to it with:  omp --preset=local-qwen4
 modelPresets:

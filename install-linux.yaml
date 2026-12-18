@@ -81,7 +81,19 @@
         create: true
         path: packages/systemd/h3-swap-form-noaudio-proxy.service
 
+    # ── EasyEffects (media sound enhancement) ──
+    # Autostart runs ensure-audio.sh, which starts EasyEffects and keeps its
+    # virtual sink the default playback device: EasyEffects creates the sink
+    # but never defaults it, and `wpctl set-default` needs a numeric node id
+    # that changes on every sink recreation. The Media preset (gentle V EQ +
+    # bass enhancer + maximizer) is linked so it stays tracked; EasyEffects
+    # only rewrites it when a preset is edited in the GUI.
+    ~/.config/autostart/easyeffects.desktop: packages/easyeffects/easyeffects.desktop
+    ~/.local/share/easyeffects/output/Media.json: packages/easyeffects/Media.json
+
 - shell:
+  # Keep the EasyEffects autostart helper executable on fresh installs.
+  - chmod 755 ~/dotfiles/packages/easyeffects/ensure-audio.sh
   # tmuxterm rebuilds the tmux-256color terminfo entry with the Smulx/Setulc
   # undercurl sequences; packages/tmux/tmux.conf documents both mechanisms and
   # relies on this one for terminals whose terminfo entry lacks them.

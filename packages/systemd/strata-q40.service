@@ -1,27 +1,33 @@
 [Unit]
 Description=NoTensorStrata q40 — Qwen4-35B-A3B abliterated UD-IQ4_XS on the RX 6800 XT (RDNA2)
 Documentation=file:///home/carakan/Desktop/NoTensorStrata/docs/Q40.md
-After=graphical-session.target
-# The GPU is exclusive: ComfyUI must be stopped while this runs. Conflicts= is a
-# [Unit] directive: in [Service] systemd ignores it ("Unknown key 'Conflicts'"),
-# so the two units ran together after a reboot and the engine hung on the GPU.
-# After= makes this unit the winner of a boot transaction with both enabled.
+# No After=graphical-session.target: the serve is headless, and with Linger=yes
+# the user manager starts at boot, so the LLM comes up even with no desktop login.
+# The GPU is exclusive: ComfyUI is manual-only (not enabled) and Conflicts= is a
+# [Unit] directive: in [Service] systemd ignores it ("Unknown key 'Conflicts'").
+# After=comfyui.service keeps the boot transaction deterministic: if both are
+# started together ComfyUI starts first and this unit stops it (verified).
 Conflicts=comfyui.service
 After=comfyui.service
-# The model lives on the external NTFS data disk; mount it (no root: udisks)
-# before the engine looks for it.
-RequiresMountsFor=/run/media/carakan/WDATA
+# A slow data disk must not trip the start limit: the unit retries every 15 s until
+# the disk shows up (the mount is arranged below, not required).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 WorkingDirectory=/home/carakan/Desktop/NoTensorStrata
-Environment=MODELS_ROOT=/run/media/carakan/WDATA/llm
+# The model now lives on the internal SSD (the repo's models/ points there too).
+# MODELS_ROOT overrides the repo's models/ symlink, so it must name the local copy.
+Environment=MODELS_ROOT=/home/carakan/models-local
 Environment=NOTENSOR_STATE_DIR=%h/.notensor
 # The API token for the LAN clients: read from a 0600 file, not from the
 # command line (ps shows every process' arguments). The serve reads
 # STRATA_API_KEY itself.
 EnvironmentFile=%h/.config/strata-q40/env
-ExecStartPre=/bin/sh -c 'udisksctl mount -b /dev/disk/by-uuid/0E38DDB738DD9E51 >/dev/null 2>&1 || true'
+# Everything the serve needs is local now: the model pack, the trunk view, the
+# engram, the drafter and the original IQ4_XS split shards (moved from the USB
+# disk, SHA256-verified) all live in /home/carakan/models-local. No USB mount,
+# no external disk at boot, no RequiresMountsFor=.
 ExecStart=/home/carakan/Desktop/NoTensorStrata/terminal/bin/notstrata q40 --host 0.0.0.0
 # The desktop session sets RLIMIT_RTTIME (200 s of real-time CPU), which Linux
 # answers with SIGKILL and no message — the engine's own warning. Unlimited
