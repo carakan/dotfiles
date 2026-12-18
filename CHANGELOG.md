@@ -12,6 +12,46 @@ was reached lives here.
 
 ---
 
+## 2026-12-18
+
+### packages/systemd/strata-q40.service — headless boot; model moved off the USB disk to the internal SSD
+
+- **What.** Reworked the NoTensorStrata q40 user unit for headless operation
+  and a self-contained model. Dropped `After=graphical-session.target`: with
+  user linger the manager starts at boot, so the LLM comes up with no desktop
+  login. Moved the model pack, trunk view, engram, drafter and the IQ4_XS
+  split shards from the external USB disk (`/run/media/carakan/WDATA`,
+  SHA256-verified after the move) to the internal SSD
+  `/home/carakan/models-local` and repointed `MODELS_ROOT` there (it overrides
+  the repo's `models/` symlink). Removed
+  `RequiresMountsFor=/run/media/carakan/WDATA` and the `udisksctl mount`
+  `ExecStartPre`; added `StartLimitIntervalSec=0` so a slow-arriving disk is
+  retried every 15 s instead of tripping the start limit. Kept
+  `Conflicts=comfyui.service` + `After=comfyui.service` for GPU exclusivity
+  (ComfyUI is now manual-only, not enabled).
+- **Docs.** `docs/ubuntu/comfyui-rocm-operations.md` gained a "Manual
+  switching (Ubuntu only)" section: the mutual `Conflicts=` means `start` on
+  one unit stops the other, so switching is a single `systemctl --user start`
+  with no manual stop first.
+- **Verified.** `grep` of the committed unit shows `Conflicts=` and
+  `After=comfyui.service`, `StartLimitIntervalSec=0`, and
+  `MODELS_ROOT=/home/carakan/models-local`, with no `After=graphical-session.target`,
+  no `RequiresMountsFor`, and no `udisksctl` `ExecStartPre`. The boot ordering
+  (ComfyUI starts first, this unit stops it) is recorded as verified in the
+  unit comments; runtime confirmation is `systemctl --user status strata-q40`
+  after a no-login boot.
+
+### packages/omp/agent — engram MCP server registered; default model role → DeepSeek-Flash
+
+- **What.** `mcp.json` adds an `engram` stdio server (`command: engram`,
+  `args: ["mcp", "--tools=agent"]`) next to `fff-mcp`, giving the agent
+  persistent memory across sessions. The top-level `config.yml`
+  `modelRoles.default` moved from `minimax-code/MiniMax-M3.1-Flash:high` to
+  `minimax-code/DeepSeek-Flash`.
+- **Verified.** `jq` parses `mcp.json` and lists `mcpServers.engram`; the
+  committed `config.yml` shows `default: minimax-code/DeepSeek-Flash` under the
+  top-level `modelRoles` (the nested Strata-server preset is untouched).
+
 ## 2026-12-17
 
 ### packages: safe Homebrew cleanup + doctor fixes (no kegs uninstalled)
