@@ -24,6 +24,18 @@ if [[ -d /home/linuxbrew/.linuxbrew/bin ]]; then
     *) export PATH="/home/linuxbrew/.linuxbrew/bin${PATH:+:$PATH}" ;;
   esac
 fi
+# brew's zsh bakes its Cellar functions path into the binary at build time, so
+# `brew upgrade zsh` orphans it for every already-running session; and zsh ties
+# FPATH (exported) to fpath, so a stale FPATH inherited from a tmux server env
+# replaces fpath wholesale at startup — before any rc file runs. zshrc's
+# tmux-agent-hooks (zshrc:58) calls add-zsh-hook that early, so the fix must
+# live here, not in zshrc-linux. Re-add brew's prefix functions dir — a symlink
+# farm brew repoints on every upgrade — guarded so macOS (no /home/linuxbrew)
+# stays inert.
+if [[ -d /home/linuxbrew/.linuxbrew/share/zsh/functions ]]; then
+  (( ${fpath[(Ie)/home/linuxbrew/.linuxbrew/share/zsh/functions]} )) || \
+    fpath=(/home/linuxbrew/.linuxbrew/share/zsh/functions $fpath)
+fi
 # ~/.local/bin stays BEFORE /usr/local/bin: repo bin scripts shadow system
 # copies predictably on sshd exec channels and everywhere else.
 case ":$PATH:" in

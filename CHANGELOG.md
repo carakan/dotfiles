@@ -12,6 +12,43 @@ was reached lives here.
 
 ---
 
+## 2026-12-19
+
+### packages/sh/zshenv — zsh completion cascade after `brew upgrade zsh` (Ubuntu)
+
+- **What.** Today's `brew upgrade zsh` (5.9.2 → 5.9.3, 10:20) broke completion
+  in every new shell: `compinit`/`add-zsh-hook`/`is-at-least`/`bashcompinit`/
+  `zrecompile` "function definition file not found", `command not found: compdef`
+  from the omz git/npm/rails plugins, and the reported
+  `zsh-autosuggestions.zsh:862/867` errors — a 54-line cascade from
+  `zsh -i -c exit`. Mechanism: zsh ties the exported `FPATH` to `fpath`, and a
+  child zsh imports an inherited FPATH over its compiled-in fpath. The tmux
+  server's global env carried a stale FPATH from a 5.9.2-era shell whose
+  compiled-in entry `Cellar/zsh/5.9.2/share/zsh/functions` the upgrade had
+  deleted, so every new pane's zsh ended up with no live functions directory;
+  compinit never ran, and compdef (defined inside compinit, line 253) plus
+  every autoload helper failed with it. Separately the `zsh-autocomplete` clone
+  was missing ("plugin 'zsh-autocomplete' not found").
+  Fixes: (1) `tmux set-environment -gu FPATH` drops the stale value — new panes
+  get the healthy compiled-in fpath (machine state). (2) Cloned
+  `marlonrichert/zsh-autocomplete` into `~/.oh-my-zsh/custom/plugins` (machine
+  state, §5 — the custom clones are not repo-managed). (3) **zshenv** re-adds
+  brew's prefix functions dir — `share/zsh/functions`, a symlink farm brew
+  repoints on every upgrade — to `fpath`, `-d`-guarded so macOS stays inert.
+  It lives in zshenv, not zshrc-linux, because zshrc's `tmux-agent-hooks`
+  (zshrc:58) calls `add-zsh-hook` before zshrc-linux runs, and a stale FPATH
+  replaces fpath before any rc file is read — the fix must be in the first file
+  zsh reads. This also makes the next `brew upgrade zsh` survivable without
+  restarting running shells.
+- **Verified.** With the stale FPATH still in the environment:
+  `/home/linuxbrew/.linuxbrew/bin/zsh -i -c exit` → cascade gone (only the
+  no-tty `stty`/`zle` artifacts of the headless test remain); clean-env variant
+  identical; `whence -w compdef compinit add-zsh-hook is-at-least` → all
+  `function`; `_zsh_autosuggest_start` defined. Note: bare `zsh` from the
+  agent's shell reports 5.9 (an omp-harness artifact — the only zsh on PATH is
+  the 5.9.3 keg); the login shell and the full-path binary are the 5.9.3 keg,
+  which is what these fixes target.
+
 ## 2026-12-18
 
 ### packages/systemd/strata-q40.service — headless boot; model moved off the USB disk to the internal SSD
