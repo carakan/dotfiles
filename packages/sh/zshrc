@@ -276,6 +276,19 @@ export TERMINFO="$HOME/.terminfo"
 # "command not found: atuin" in every interactive shell.
 command -v atuin >/dev/null && eval "$(atuin init zsh)"
 
+# atuin has no config key for result order (checked the full 18.29.0 schema).
+# Force the Ctrl-R / up-arrow TUI to oldest-first: both widgets funnel through
+# atuin's internal __atuin_search_cmd, so wrapping it once to prepend `-r`
+# (`atuin search -r` = oldest-first) covers both. The guard makes this
+# idempotent across re-sourced zshrc (avoids double-wrap recursion) and re-wraps
+# a fresh original after an atuin upgrade. history-list order is the separate
+# `hist` alias in packages/sh/aliases.
+if (( $+functions[__atuin_search_cmd] )) &&
+   [[ "${functions[__atuin_search_cmd]}" != *'_atuin_search_cmd_orig'* ]]; then
+  functions[_atuin_search_cmd_orig]=$functions[__atuin_search_cmd]
+  functions[__atuin_search_cmd]='_atuin_search_cmd_orig -r "$@"'
+fi
+
 # zsh-patina (syntax highlighting) — guard if binary is missing
 command -v zsh-patina >/dev/null && eval "$(zsh-patina activate)"
 

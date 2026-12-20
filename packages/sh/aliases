@@ -171,3 +171,7 @@ alias mdca='mix deps.clean --all'
 alias mep='MIX_ENV=production'
 alias met='MIX_ENV=test'
 alias ecto.reset='mix ecto.drop && mix ecto.create && mix ecto.migrate && mix ecto.seed'
+
+# atuin history, newest-first — `atuin history list` defaults to oldest-first
+# and atuin has no config key for order; this is the persistent flip.
+alias hist='atuin history list --reverse false'

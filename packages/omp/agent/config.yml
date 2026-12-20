@@ -59,7 +59,7 @@ statusLine:
   compactThinkingLevel: false
   showHookStatus: true
 tui:
-  resizeScrollback: rebuild
+  resizeScrollback: preserve
   textSizing: false
   codexResetFireworks: true
   tight: false

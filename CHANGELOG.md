@@ -12,7 +12,38 @@ was reached lives here.
 
 ---
 
+## 2026-12-20
+
+### packages/sh — atuin history order: newest-first `hist`, oldest-first TUI
+
+- **What.** atuin exposes no config key for result order (checked the full
+  18.29.0 schema — `invert` is UI layout, not ordering), so both surfaces are
+  changed in the shell. `atuin history list` defaults to oldest-first; a new
+  `hist` alias (`packages/sh/aliases`) runs it with `--reverse false` for
+  newest-first. The Ctrl-R / up-arrow search TUI defaults to newest-first;
+  `packages/sh/zshrc` wraps atuin's internal `__atuin_search_cmd` — the single
+  funnel both widgets pass through (`_atuin_up_search` → `_atuin_search` → it)
+  — to prepend `-r` (`atuin search -r` = oldest-first). The wrap is guarded and
+  idempotent: it no-ops when the internal is missing or already wrapped (a
+  re-sourced zshrc would otherwise double-wrap into recursion), and re-wraps a
+  fresh original after an atuin upgrade. The autocomplete ghost-text strategy
+  calls `atuin search` directly, so it is unaffected.
+- **Verified.** `zsh -ic 'alias hist'` → `hist='atuin history list --reverse
+  false'`; `hist` head = newest (`2026-12-20 omp --continue`). Sourcing zshrc
+  twice leaves `functions[__atuin_search_cmd]` = `_atuin_search_cmd_orig -r
+  "$@"` with `_atuin_search_cmd_orig` still holding the real body
+  (`search_args`) — no recursion. `atuin search --cmd-only` head = newest, `-r`
+  head = oldest.
+
 ## 2026-12-19
+
+### packages/omp/agent/config.yml — resizeScrollback rebuild → preserve (Ubuntu)
+
+- **What.** omp's `tui.resizeScrollback` was `rebuild`: every settled terminal
+  resize erased all scrollback and replayed the whole transcript at the new
+  width — the visible full redraw-from-the-top jump on window resize. Set to
+  `preserve`: repaint only the viewport, keep history wrapped at its old width
+  (old lines stay wrapped at the pre-resize width). Applies on next omp start.
 
 ### packages/sh/zshenv — zsh completion cascade after `brew upgrade zsh` (Ubuntu)
 
