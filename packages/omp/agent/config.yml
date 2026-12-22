@@ -37,7 +37,7 @@ task:
     reviewer: "@review"
     security-reviewer: "@review"
 advisor:
-  enabled: true
+  enabled: false
 loop:
   mode: prompt
 memory:
