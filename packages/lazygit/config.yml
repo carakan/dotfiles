@@ -9,19 +9,37 @@ gui:
   showIcons: true
   border: single
   tabWidth: 2
+  # Axlefublr-derived compact, Fork-like rows and fast scrolling
+  commitAuthorLongLength: 9
+  commitHashLength: 4
+  timeFormat: "06.01.02"
+  shortTimeFormat: "15:04"
+  scrollHeight: 10
+  scrollPastBottom: false
   # 0.66: dark/light aware. `auto` asks the terminal and also feeds
   # {{colorScheme}} to the diff renderers below, so delta matches the background.
   colorScheme: auto
   # 'detailed' commit graph uses the git branch-drawing glyphs (U+F5D0-U+F60D);
   # kitty draws those itself, so auto already picks detailed here.
   commitGraphStyle: auto
+  # branches/remotes panels: hash + ahead/behind divergence next to names
+  showBranchCommitHash: true
+  showDivergenceFromBaseBranch: arrowAndNumber
   # side panel behaviour (r4ppz)
   expandFocusedSidePanel: true
   expandedSidePanelWeight: 2
   mainPanelSplitMode: flexible
+  shrinkSidePanelsToContent: true
   showPanelJumps: true
   showCommandLog: false
   showFileTree: true
+  showRootItemInFileTree: false
+  # Focus status panel (1) to show the all-branches graph in the main view.
+  statusPanelView: allBranchesLog
+  # Only non-destructive confirmations skipped; discard/stash/no-staged
+  # warnings stay on so fork-like speed does not risk losing work.
+  skipAmendWarning: true
+  skipRewordInEditorWarning: true
   theme: # Solarized Osaka Dark — verbatim from craftzdog's solarized-osaka.nvim extra
     activeBorderColor:
       - "#4a7ebe"
@@ -53,13 +71,46 @@ gui:
       - "#d26681"
     defaultFgColor:
       - "#FEF9E1"
+    # Commit graph/lines are colored by author (lazygit 0.68) — keep the
+    # single-author look (cyan) for the active branch's history.
     authorColors:
       "*": cyan
+    # Branch names (branches/remotes panels, status line) get per-branch
+    # colors. BranchColorPatterns match the bare branch name that lazygit
+    # passes for both local and remote branches (the Remotes panel renders
+    # the branch without its `origin/` prefix). First match wins; current
+    # branch master stays the default cream color.
+    branchColorPatterns:
+      "^main$": "#b58cc6"
+      "^master$": "#b58cc6"
+      "^dev$": "#b58cc6"
+      "^Axlefublr/[^/]+/\\d+$": "#d3ad5c"
+      "^Axlefublr/[^/]+$": "#e491b2"
+      "^pr-": "#e491b2"
+      "^eph-": "#ea6962"
+      "^bkp-": "#78bf84"
+      "^pr/": "#e491b2"
+      "^eph/": "#ea6962"
+      "^bkp/": "#78bf84"
+      "^\\d+/": "#e49641"
 git:
   autoFetch: true
   autoRefresh: true
   overrideGpg: true
-  # keep lazygit's diff context in step with git's `[diff] context = 1`
+  # Complete history in the commits panel: equivalent to `git log --all`,
+  # so local/remote branches, tags and refs/stash appear in one graph.
+  # `a` / `A` in the status panel cycle all-branches graph views too.
+  log:
+    order: topo-order
+    showGraph: always
+    showWholeGraph: true
+  # `a` cycles these in the status view. The default `--all` graph includes
+  # the current refs/stash tip; the second command adds --reflog so older
+  # stash@{N} entries appear (at the cost of full reflog history). The Stash
+  # panel remains the authoritative full stash list.
+  allBranchesLogCmds:
+    - git log --graph --all --color=always --abbrev-commit --decorate --date=relative --pretty=medium
+    - git log --graph --all --reflog --color=always --abbrev-commit --decorate --date=relative --pretty=medium
   diffContextSize: 3
   # 0.68: skipHookPrefix (string) became skipHookPrefixes (array). Any
   # matching prefix skips pre-commit hooks; the first entry backs `w`
@@ -70,6 +121,10 @@ git:
     - fixup!
     - squash!
     - amend!
+  # Axlefublr: run merges in a subprocess so a required commit message never
+  # hangs the TUI.
+  merging:
+    manualCommit: true
   # 0.64 renamed git.pagers -> git.diffRenderers; cycle with | (name shows in
   # the status toast). Diff context ({ } keys) flows through via git's -U.
   # --{{colorScheme}} expands to --dark/--light (0.66). The sbs renderer only
@@ -82,9 +137,9 @@ git:
     - name: delta sbs
       colorArg: always
       command: delta --features=lazygit-carakan --{{colorScheme}} --paging=never {{if gt .width 140}}--side-by-side{{end}} --hyperlinks --hyperlinks-file-link-format="lazygit-edit://{path}:{line}"
-  # %C(##FEF9E1) was invalid and made `git log --graph` die with
-  # "invalid color value" — the branches panel log view was empty.
-  branchLogCmd: 'git log --graph --color=always --date=human --format="%C(#268bd3)%h%C(#f55350)%d%C(reset) - %C(#FEF9E1)(%ad)%C(reset) %s %C(#b28500){%an}%C(reset)" {{branchName}} --'
+  # branch-log.sh runs the full-repo graph log and highlights commits not
+  # merged into the current HEAD (subject white -> bold yellow).
+  branchLogCmd: "/Users/carakan/.dotfiles/packages/lazygit/branch-log.sh {{branchName}}"
 # 0.68: `update.days: 0` turns off lazygit's own update checker. lazygit is
 # installed and upgraded through Homebrew (`brew upgrade lazygit`); a manual
 # check stays available on `u` in the status panel.
@@ -97,6 +152,12 @@ os:
   edit: '[ -z "$NVIM" ] && (nvim -- {{filename}}) || (nvim --server "$NVIM" --remote-send "q" && nvim --server "$NVIM" --remote {{filename}})'
   editAtLine: '[ -z "$NVIM" ] && (nvim +{{line}} -- {{filename}}) || (nvim --server "$NVIM" --remote-send "q" && nvim --server "$NVIM" --remote {{filename}} && nvim --server "$NVIM" --remote-send ":{{line}}<CR>")'
   openDirInEditor: '[ -z "$NVIM" ] && (nvim -- {{dir}}) || (nvim --server "$NVIM" --remote-send "q" && nvim --server "$NVIM" --remote {{dir}})'
+  copyToClipboardCmd: >
+    if [[ "$TERM" =~ ^(screen|tmux) ]]; then
+      printf "\033Ptmux;\033\033]52;c;$(printf {{text}} | base64 -w 0)\a\033\\" > /dev/tty
+    else
+      printf "\033]52;c;$(printf {{text}} | base64 -w 0)\a" > /dev/tty
+    fi
 keybinding:
   universal:
     # return on BOTH 'q' and <esc>: closes popups/menus, steps back through

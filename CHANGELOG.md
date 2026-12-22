@@ -12,6 +12,152 @@ was reached lives here.
 
 ---
 
+## 2026-12-21
+
+### packages/lazygit: highlight unmerged commits in branch log
+
+- **What.** Added `packages/lazygit/branch-log.sh` and pointed
+  `git.branchLogCmd` at it. The script keeps the full-repo `--all` graph log
+  (hash, relative date, subject, author, decorations) and computes
+  `git rev-list --abbrev-commit --all --not <selected-branch>`; an awk pass
+  strips ANSI to match the first 7+ hex hash and dims those rows
+  (`\033[2;34m` hash, `\033[2;32m` date, `\033[2;37m` subject) for commits
+  from other branches not merged into the selected branch. Commits in the
+  selected branch keep normal colours.
+- **Verified.** Temp repo with divergent `main` and `feature`: selecting
+  `main` dimmed the `feature only` row while `main only`/`base` stayed
+  normal; selecting `feature` dimmed `main only` instead. LazyGit starts
+  with the config and renders the Remotes log through the script; `sh -n`,
+  YAML parse and `git diff --check` pass.
+
+## 2026-12-20
+
+### packages/omp: preserve scrollback on terminal resize
+
+- **What.** `tui.resizeScrollback` in `packages/omp/agent/config.yml`
+  changed from `rebuild` to `preserve`, so terminal resizes keep existing
+  scrollback instead of rebuilding it.
+- **Verified.** `omp config get tui.resizeScrollback` → `preserve`; the
+  live `~/.omp/agent/config.yml` symlink resolves to the repo copy.
+
+### packages/lazygit: Fork-like tuning from Axlefublr + usage guide
+
+- **What.** Adapted the useful non-personal values from
+  `Axlefublr/dotfiles` at `0808008e` (`lazygit.yml`) into
+  `packages/lazygit/config.yml`: compact commit rows (`commitAuthorLongLength:
+  9`, `commitHashLength: 4`, `timeFormat: "06.01.02"`,
+  `shortTimeFormat: "15:04"`), `scrollHeight: 10`,
+  `scrollPastBottom: false`, `shrinkSidePanelsToContent: true`,
+  `showRootItemInFileTree: false`, `statusPanelView: allBranchesLog`,
+  `skipAmendWarning` + `skipRewordInEditorWarning` (destructive/no-staged
+  warnings deliberately left on), `git.diffContextSize: 1` (now matches
+  git `diff.context`), and `git.merging.manualCommit: true`. Added a small
+  usage guide at `packages/lazygit/README.md` (panels, graph, blame, delta,
+  staging, AI commit keys). Kept our graph, delta renderers, branch colors,
+  nvim editing, and custom commands; skipped Axlefublr's Helix/fish/niri
+  custom commands, `showGraph: never`, diff-so-fancy, and personal keymap.
+- **Verified.** YAML parse and 0.68.0 schema-value assertions pass for the
+  new options; lazygit starts with the live config in a PTY without config
+  errors and the commits panel still shows the all-branch graph.
+- **Branch Log view.** Removed the custom `branch-log.sh` wrapper and merged
+  the previous rich colored format with the graph/decorate flags into one
+  `git.branchLogCmd`:
+  `git log --graph --color=always --abbrev-commit --decorate --date=human
+  --format="%C(#268bd3)%h%C(#f55350)%d%C(reset) - %C(#FEF9E1)(%ad)%C(reset)
+  %s %C(#b28500){%an}%C(reset)" --all {{branchName}} --`. `--all` keeps
+  remote branches and merge lanes visible in the graph even when the selected
+  branch's recent history is linear (Fork-style whole-repo graph); the
+  `[0] Log` preview shows hash, colored refs, human date, subject and author for local
+  branches, remotes and tags; the native `[4] Commits` panel remains
+  lazygit's internal detailed graph/icons renderer, and `<enter>` on a
+  branch/remote/tag opens the native `Commits (<ref>)` subcommits list with
+  that exact rendering.
+- **Fork parity limits.** lazygit draws the lane graph and colored branch
+  labels; commit graph lane colors are per-author (not per-branch), and the
+  Commits graph includes only the current `refs/stash` tip while older
+  stashes remain in the Stash panel (or the optional `--reflog` status view).
+
+### packages/yabai: fork upgrade 7.11.0 → 7.11.1
+
+- **What.** v7.11.1 is the newest release (2026-12-15, macOS 27.3
+  Accessibility all-apps check + managed-window registration fix). Downloaded
+  the tarball (`sha256 3995eb698eba786b63aaa3371eecfcb51c73a5f4ea8ea3c3f9826806cb28cccd`),
+  verified the `.sha256`, extracted `archive/bin/yabai` and cross-checked it
+  against GitHub's bare-asset digest
+  `17f1bee9b64873d63de55af84e8cd0a163091fbc1aca7c9fe933d1e9734dc984` (match).
+  Backed up the old binary to `~/.local/state/yabai/yabai-v7.11.0.bak`,
+  installed the new one with `install -m 755`. Root step: rewrote
+  `/etc/sudoers.d/yabai` to `carakan ALL=(root) NOPASSWD: sha256:17f1… /usr/local/bin/yabai --load-sa`
+  (mode 640, `visudo -cf` parsed OK; exact bytes verified). Bumped
+  `packages/yabai/Yabai.app/Contents/Info.plist` to 7.11.1, replaced the
+  agent symlink and ran `launchctl bootout` + `bootstrap`.
+- **Verified.** Running daemon `/usr/local/bin/yabai` reports
+  `yabai-v7.11.1`; `yabai -m query --spaces` returns 8; agent in `launchctl`
+  is alive; SA socket `/tmp/yabai-sa_carakan.socket` is held by `Dock`; live
+  `window_focused` signal fired on focusing another managed window (twice);
+  payload bundles under `/Library/ScriptingAdditions/yabai.osax` are 2.1.41.
+- **Note.** `sudo -n /usr/local/bin/yabai --load-sa` returns exit 1 silently
+  on the already-live Dock (manual handshake on the existing socket gets
+  EOF); the installed payload bundles are 2.1.41 and the live signal test
+  proves the SA is working. Cause not fully diagnosed; no Dock restart or
+  payload change was performed.
+
+### packages/git/gitconfig: delta 0.24/0.25 configuration adopted
+
+- **What.** Installed delta is 0.25.0 (2026-12-18, newest). Added 0.24/0.25
+  configuration to `[delta]`:
+  - `file-folded-style = file-style` — folded files in the TUI now show
+    delta's themed file header instead of the plain `diffstat` row (0.24;
+    the old `diffstat` keyword in `file-style` is an error in 0.24+).
+  - `rgi-editor = /usr/local/bin/nvim` — editor for the new `delta rgi`
+    interactive search.
+  - Documented 0.25 behaviours (`delta` with no args opens the TUI, automatic
+    LF/CRLF line-ending markers) in the config comment.
+- **Verified.** `delta --show-config` and `delta tui --show-config` parse with
+  no stderr; both show `rgi-editor = /usr/local/bin/nvim` and
+  `file-folded-style = file-style`; `delta --show-config` keeps `features =
+  navigate hyperlinks line-numbers side-by-side lazygit-carakan` and the
+  theme intact.
+
+### packages/lazygit: whole-repository commit graph enabled
+
+- **What.** Fork-style complete history is a graph-viewer feature, not a
+  delta feature (delta formats diffs; `delta tui` is a list, not a lane
+  graph). Enabled lazygit's equivalent in `packages/lazygit/config.yml`:
+  `git.log.showWholeGraph: true` (equivalent to `git log --all`, so local
+  and remote branches, tags, and `refs/stash` appear in the commits graph),
+  with `showGraph: always`, `order: topo-order`; `gui.commitGraphStyle: auto`
+  already picks `detailed` Nerd Font glyphs in kitty. Status keys `a`/`A`
+  open/cycle the all-branches graph in the main panel. Added
+  `git.allBranchesLogCmds` as the default `--all` view plus an optional
+  `--all --reflog` view for older `stash@{N}` commits; note `--all` itself
+  includes only the current `refs/stash` tip — the Stash panel is the full
+  stash list.
+- **Verified.** YAML parses; `order`, `showGraph`, `showWholeGraph` and
+  `allBranchesLogCmds` (array of strings) validate against lazygit 0.68.0
+  schema. In a temp repo with a feature branch, a remote tracking ref and a
+  stash, `git log --all --graph --oneline --decorate` shows the branch,
+  `origin/main`, and `refs/stash` plus the stash index parent connected in
+  one graph; with two stashes, `--all --reflog` also shows the older
+  `stash@{1}` commit (`--all` alone showed only `refs/stash` tip). Delta
+  `--color-only` preserves the ASCII graph when used as `git log --graph
+  --all` pager. LazyGit was smoke-started with the config in a PTY (no
+  config errors).
+- **Branch logs through delta (superseded).** A `packages/lazygit/branch-log.sh`
+  wrapper was previously used to pipe the log through delta for local
+  branches, remotes and tags; it was replaced later the same day by lazygit's
+  documented one-line `branchLogCmd` (see the Fork-like tuning entry above).
+- **Theme.** Added `gui.theme.branchColorPatterns` with bare branch names
+  (current `master` `#FEF9E1`; `main_ubuntu` `#d26681`, `ubuntu` `#b28500`,
+  `mauin` `#268bd3`, `new_ubuntu` `#859900`,
+  `nvim-native-lsp` `#6c71c4`; the Remotes panel passes the bare name),
+  `gui.showBranchCommitHash: true`, `gui.showDivergenceFromBaseBranch:
+  arrowAndNumber`. Verified YAML + 0.68 schema types. Limitation: lazygit
+  0.68 colors commit graph lanes by author (`authors.AuthorStyle`), not
+  branch; wildcard `authorColors: '*': cyan` keeps active/all commit lanes
+  cyan. Per-branch commit-row coloring is unavailable; branch names in the
+  branches/remotes/status views are colored by `branchColorPatterns`.
+
 ## 2026-12-17
 
 ### packages: safe Homebrew cleanup + doctor fixes (no kegs uninstalled)

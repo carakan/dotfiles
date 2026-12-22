@@ -1,11 +1,13 @@
-setupVersion: 2
+setupVersion: 3
 modelRoles:
-  commit: llama.cpp//Users/carakan/models/Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf:medium
-  tiny: llama.cpp//Users/carakan/models/Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf:medium
-  worker: minimax-code/MiniMax-M3
-  advisor: zai/glm-5.3:high
+  default: minimax-code/DeepSeek-Flash
+  plan: minimax-code/DeepSeek-Flash
+  commit: local/sonic
+  tiny: local/sonic
+  task: local/sonic
+  worker: local/sonic
+  advisor: synthetic/hf:moonshotai/Kimi-K3.1-Pro:high
   review: zai/glm-5.3-flash:high
-  default: zai/glm-5.3-flash:high
 skills:
   includeSkills:
     - tdd-workflow
@@ -23,13 +25,14 @@ skills:
     - benchmark
 task:
   agentModelOverrides:
+    planner: "@default"
     task: "@worker"
     sonic: "@tiny"
-    scout: "@worker"
+    scout: "@default"
     reviewer: "@review"
     security-reviewer: "@review"
 advisor:
-  enabled: false
+  enabled: true
 loop:
   mode: prompt
 memory:
@@ -53,12 +56,25 @@ statusLine:
   compactThinkingLevel: false
   showHookStatus: true
 tui:
-  resizeScrollback: rebuild
+  resizeScrollback: preserve
   textSizing: false
   codexResetFireworks: true
   tight: false
 display:
   shimmer: classic
-  showTokenUsage: true
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
+      - request.stamp
+      - request.input
+      - request.output
+      - request.cache
+      - request.ttft
+      - request.rate
 composer:
   shape: box
+update:
+  auto: false
+defaultThinkingLevel: auto
