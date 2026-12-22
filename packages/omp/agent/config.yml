@@ -1,6 +1,5 @@
 setupVersion: 3
 modelRoles:
-  default: minimax-code/DeepSeek-Flash
   plan: minimax-code/DeepSeek-Flash
   commit: local/sonic
   tiny: local/sonic

@@ -70,8 +70,17 @@ packages), Python 3.13
    torch.backends.cuda.enable_flash_sdp(False)
    ```
    ComfyUI does this in `runme.sh` (see the ComfyUI runtime doc). Cost: the
-   triton-native fast paths are gone — on RDNA2 that is no loss, the docs
-   already say SDPA/AOTriton is 4–6x slower than the plain path here.
+   triton-native fast paths are gone. **2026-12-19: this also forced
+   flash-attn's Triton backend onto SDPA** (aiter's `flash_attn_triton_amd`
+   can't compile for gfx1030 under 3.9) — measured 4.26 s/it vs 2.42 it/s
+   before the 10.2 upgrade. Restore flash-attn without dropping the 10.2
+   stack: install the ROCm 10.1 triton wheel over 3.9 —
+   `pip install --no-deps --force-reinstall --index-url https://stable.repo.amd.com/rocm/whl-next 'triton==3.8.0+git669b31ac.rocm10.1.0'`
+   — keeping torch 2.14+rocm10.2.0 (verified: `flash_attn_func` compiles/runs
+   on gfx1030, warmup 2.46 it/s, 20-step 1024² Qwen body sheet 298 s vs 648 s).
+   Caveat: torch pins `triton==3.9.0+git0a6e13e6.rocm10.2.0` exactly →
+   `pip check` reports the conflict, and any pip run resolving torch's deps
+   will reinstall 3.9 — reinstall the 3.8 wheel afterwards.
 
 ---
 

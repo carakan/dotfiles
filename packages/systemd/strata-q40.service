@@ -20,6 +20,15 @@ WorkingDirectory=/home/carakan/Desktop/NoTensorStrata
 # MODELS_ROOT overrides the repo's models/ symlink, so it must name the local copy.
 Environment=MODELS_ROOT=/home/carakan/models-local
 Environment=NOTENSOR_STATE_DIR=%h/.notensor
+# Hermetic TheRock 10.4.0 RDNA1+2 runtime bundle (release-20261219): prebuilt strata-q4lite
+# with DT_RPATH=$ORIGIN/rocm/lib and rocBLAS 5.10.0.cd3e9b12c61-dirty, so the content-addressed
+# V2 table gfx1030-rocblas-5.10.0.cd3e9b12c61-dirty-q4lite.txt (lib=5b94a883ea0a6069) loads.
+# The bundle needs glibc 2.44 (libamd_comgr GLIBC_2.44 sinh/cosh) while this host is 2.43, so
+# run-q4lite starts it through an Arch glibc 2.44 loader kept only for that process.
+Environment=NOTENSOR_QWEN4_ENGINE=/home/carakan/engines/therock-rdna12-122709ab6/run-q4lite
+# The serve's capability checks read the engine file's own option strings (--draft-fallback,
+# --tail-role-token, native_video): run-q4lite is a shell script, so they read strata-q4lite.
+Environment=STRATA_ENGINE_BIN=/home/carakan/engines/therock-rdna12-122709ab6/strata-q4lite
 # The API token for the LAN clients: read from a 0600 file, not from the
 # command line (ps shows every process' arguments). The serve reads
 # STRATA_API_KEY itself.
