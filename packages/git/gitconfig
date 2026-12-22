@@ -57,9 +57,16 @@
   # hyperlinks in terminal-features). File links use the default file://{path};
   # lazygit overrides the format with its lazygit-edit:// scheme.
   hyperlinks = true
+  # 0.24: delta rgi editor (fallback also matches [core] editor), and the
+  # file row shown when a patch starts folded (shows delta's file header
+  # instead of the plain diffstat row).
+  rgi-editor = /usr/local/bin/nvim
+  file-folded-style = file-style
   # ── TUI settings (delta itself does not use them) ──
   # Must match the first line of the [pretty] commit formats above.
   commit-regex = ^(▸|commit )
+  # 0.25: `delta` with no arguments opens the TUI in a git repo; line-ending
+  # changes are marked automatically; `delta tui` now opens stash list items.
   # Arguments of the git log and git show that the TUI runs itself
   # (`l l`, `right` on a commit).
   log-args = --stat

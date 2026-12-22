@@ -127,12 +127,10 @@ looks arbitrary, the changelog has the incident behind it.
 ## 4. yabai / skhd
 
 - **Manual install, checksummed**, at `/usr/local/bin/yabai`; brew must not
-  own it. Installed: **v7.11.0**, sha256
-  `d26608ffb552d504aa88caf457f2bfe0d7d6c6284eb8173639b4de60422e20a8`,
-  scripting-addition payload **2.1.41** (bumped from 2.1.40 in 7.11.0 — the
-  release notes state no `--load-sa` re-sign is needed when coming from
-  7.3.4+, but the *running* daemon still needs the payload loaded again after
-  a restart).
+  own it. Installed: **v7.11.1**, sha256
+  `17f1bee9b64873d63de55af84e8cd0a163091fbc1aca7c9fe933d1e9734dc984`,
+  scripting-addition payload **2.1.41** (unchanged from 7.11.0; 7.11.1 adds
+  macOS 27.3 all-apps Accessibility check + managed-window registration fix).
 - **Upgrade procedure** (root step included, order matters):
   1. download the release tarball + `.sha256`, verify it, and cross-check the
      inner binary against the digest GitHub reports for the bare `yabai` asset;
@@ -149,7 +147,9 @@ looks arbitrary, the changelog has the incident behind it.
   window manager is dead.
   Restart without touching the plist:
   `launchctl kickstart -k gui/501/com.asmvik.yabai`; verify with
-  `sudo /usr/local/bin/yabai --load-sa` and the socket file.
+  `sudo /usr/local/bin/yabai --load-sa` and the socket file. On an
+  already-injected Dock, `--load-sa` can exit 1 silently (handshake EOF) even
+  though the payload is alive — prove it with the live signal test below.
 - **The SA is required.** Without it `window_created` / `window_focused` /
   `application_*` never fire (borders freeze), and window opacity, shadows
   and mouse handling stop working. Two hard requirements: the NOPASSWD rule
@@ -282,7 +282,7 @@ looks arbitrary, the changelog has the incident behind it.
   only, no pixel protocols; `bin/clipcopy` is the tmux↔system clipboard sink.
 - **mosh is forbidden with Termius** — the client sends no terminal type,
   mosh-server clamps to 8 colours and loses scrollback. Do not retry.
-- **delta 0.23.0 + lazygit 0.68.0** (`packages/git/gitconfig`,
+- **delta 0.25.0 + lazygit 0.68.0** (`packages/git/gitconfig`,
   `packages/lazygit/config.yml`, `packages/delta/themes.gitconfig`): delta is
   git's pager via `--features=lazygit-carakan`, the only locally defined theme.
   lazygit ignores unknown features silently, so a typo there downgrades the
@@ -299,7 +299,13 @@ looks arbitrary, the changelog has the incident behind it.
   every feature, so `file-style` or `commit-decoration-style` there would
   override `lazygit-carakan`. The `diffstat` keyword of `file-style` is
   TUI-only (plain delta ignores it) and belongs in neither the theme nor
-  `[delta]` — in the theme it would change lazygit's diff pane.
+  `[delta]` — in the theme it would change lazygit's diff pane. In 0.24+
+  the `diffstat` keyword in `file-style` is an error; use
+  `file-folded-style = file-style` for the folded-file row instead.
+  `delta` 0.24 added `delta cat`, `delta rgi` (`rgi-editor` points at nvim),
+  comment threads/GitHub review in the TUI, and `[delta "dark"]`/
+  `[delta "light"]` mode features; 0.25 opens the TUI when `delta` runs with
+  no arguments in a repo and marks LF/CRLF changes automatically.
   `packages/git/gitconfig` also carries a commented **layout cookbook**:
   every delta option that changes the diff layout, one alternative value
   per line, to A/B on top of the theme — uncomment one line at a time.
@@ -314,7 +320,52 @@ looks arbitrary, the changelog has the incident behind it.
   on `<alt+left>`/`<alt+right>` (or `<alt+b>`/`<alt+f>`) and `showCommitMessage`
   on `u` (popup the commit message over the diff). 0.68 removed
   `gui.sidePanelWidth` (use `expandedSidePanelWeight`) and the `default`
-  value of `git.log.order`.
+  value of `git.log.order`. The commits panel is configured as a whole-repo
+  graph: `git.log.showWholeGraph: true` (equivalent to `git log --all`, so
+  local/remote branches, tags and `refs/stash` appear with their connections),
+  `showGraph: always`, `order: topo-order`; `gui.commitGraphStyle: auto`
+  selects the detailed Nerd Font glyphs in kitty. `--all` includes only the
+  current `refs/stash` tip, not older `stash@{N}` entries; the Stash panel is
+  the full list, and the second `allBranchesLogCmds` entry (cycled with
+  `a`/`A` in the status panel) adds `--reflog` for older stash commits.
+  Delta is a diff renderer, not a lane-graph UI; only lazygit draws the
+  Fork-style graph. Theme: `gui.theme.branchColorPatterns` colors branch
+  names in branches/remotes/status using bare branch names (`^main_ubuntu$`,
+  `^ubuntu$`, `^mauin$`, `^new_ubuntu$`, `^nvim-native-lsp$`; current
+  `master` cream — the Remotes panel passes branch names without the
+  `origin/` prefix); `showBranchCommitHash` and
+  `showDivergenceFromBaseBranch: arrowAndNumber` add hash/ahead-behind to the
+  branches panel. `branchLogCmd` runs `packages/lazygit/branch-log.sh
+  {{branchName}}`: `git log --graph --color=always --abbrev-commit --decorate
+  --date=relative --format=format:'%C(bold blue)%h%C(reset) - %C(bold
+  green)(%ar)%C(reset) %C(white)%s%C(reset) %C(dim white)- %an%C(reset)%C(auto)%d%C(reset)'
+  --all <branch> --` piped through awk. Dynamically per selected branch, it
+  computes `git rev-list --abbrev-commit --all --not <branch>` (commits from
+  other branches not merged into the selected branch) and dims those commit
+  rows (hash/date/subject -> `\033[2;...`), while selected-branch commits
+  stay normal. `--all` keeps all local/remote branches and merge lanes in the
+  graph even when the selected branch's recent history is linear. It drives
+  the `[0] Log`
+  preview for local branches, remotes and tags (lazygit only applies its own
+  diffRenderer to the local branches tab; `delta --tui` cannot run inside
+  lazygit's captured main pane). The native
+  `[4] Commits` list uses lazygit's internal detailed graph/icons; pressing
+  `<enter>` on a branch/remote/tag opens the native `Commits (<ref>)`
+  subcommits list with that exact rendering.
+  LazyGit colors commit graph lines by **author**, not branch
+  (0.68 `authors.AuthorStyle`), so with the single-author wildcard `*: cyan`
+  every branch's commit lane stays cyan — per-branch commit-row colors are
+  not supported; only branch labels/branch panels are colored.
+  Fork-like tuning adapted from Axlefublr's `lazygit.yml`
+  (`Axlefublr/dotfiles@0808008e`): compact commit rows (`commitAuthorLongLength:
+  9`, `commitHashLength: 4`, `timeFormat: "06.01.02"`,
+  `shortTimeFormat: "15:04"`), `scrollHeight: 10`,
+  `scrollPastBottom: false`, `shrinkSidePanelsToContent: true`,
+  `showRootItemInFileTree: false`, `statusPanelView: allBranchesLog`,
+  `skipAmendWarning` + `skipRewordInEditorWarning` only (discard, stash and
+  no-staged warnings stay on), `git.diffContextSize: 1` (matches git
+  `diff.context`), and `git.merging.manualCommit: true`. A short keybinding
+  guide lives at `packages/lazygit/README.md`.
 - **lazygit-ai is read-only by construction** (`bin/lazygit-ai`,
   `packages/lazygit/prompt`, `packages/lazygit/check-lazygit-ai.sh`): the
   staged diff never goes to the model. The script writes `DIGEST` (recent
