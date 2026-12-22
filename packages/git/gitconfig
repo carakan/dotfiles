@@ -10,10 +10,10 @@
   dump = cat-file -p
   fco = !git branch | fzf +m | awk '{print $1}' | xargs git checkout
 [user]
-  name = Carlos Ramos
-  email = carakan@gmail.com
+	name = Carlos Ramos
+	email = carakan@gmail.com
 [core]
-  editor = /usr/local/bin/nvim
+  editor = nvim
   excludesfile = ~/.gitignore_global
   pager = delta
 	autocrlf = input
@@ -90,3 +90,6 @@
   showPatch = true
 [init]
 	defaultBranch = main
+
+[include]
+  path = ~/.gitconfig.local

@@ -1,0 +1,33 @@
+# install-darwin-arm.yaml — Apple Silicon macOS-only links.
+# Mirrors install-darwin.yaml minus the Intel-only / machine-local pieces:
+#   - no /usr/local yabai LaunchAgents (yabai not installed on this machine yet)
+#   - no InvoicePro DB link (personal Dropbox data, not part of dotfiles)
+#   - no sudo limit.maxfiles step (requires interactive sudo; run manually)
+#   - no legacy vim era links; neovim is configured in Lua
+
+- link:
+    ~/.bash_profile: packages/sh/bash_profile
+    ~/.tool-versions: packages/asdf/tool-versions
+    ~/.tmux.conf: packages/tmux/tmux.conf
+
+    # ── macOS window managers: config only, daemons not enabled yet ──
+    ~/.config/karabiner/karabiner.json:
+        create: true
+        path: packages/karabiner/karabiner.json
+    ~/.config/yabai/yabairc:
+        create: true
+        path: packages/yabai/yabairc
+    ~/.config/skhd/skhdrc:
+        create: true
+        path: packages/yabai/skhdrc
+
+    # ── macOS real config paths (Go os.UserConfigDir) ───────
+    ~/Library/Application Support/lazygit/config.yml:
+        create: true
+        path: packages/lazygit/config.yml
+
+    # ── neovim: all-Lua config (packages/nvim). The legacy vim era
+    #    (packages/vim + ~/.vim + supra-vim) is intentionally NOT linked. ──
+    ~/.config/nvim:
+        create: true
+        path: packages/nvim

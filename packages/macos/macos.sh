@@ -108,7 +108,12 @@ sudo defaults write /Library/Preferences/com.apple.loginwindow AdminHostInfo Hos
 
 # Auto-hide menu bar (true=enable autohide, false=don't autohide)
 # [MODIFIED: Original commented version was inverted logic]
-defaults write NSGlobalDomain _HIHideMenuBar -bool true
+# [MODIFIED: arm64 Macs have a notch — no auto-hide there; Intel keeps it on]
+if [[ "$(uname -m)" == "arm64" ]]; then
+	defaults write NSGlobalDomain _HIHideMenuBar -bool false
+else
+	defaults write NSGlobalDomain _HIHideMenuBar -bool true
+fi
 
 # Disable automatic capitalization (annoying when typing code)
 defaults write NSGlobalDomain NSAutomaticCapitalizationEnabled -bool false
@@ -514,8 +519,15 @@ defaults write com.apple.dock ResetLaunchPad -bool true
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 60 '<dict><key>enabled</key><false/></dict>'
 # Disable Ctrl+Option+Space for "Select next source in input menu"
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 61 '<dict><key>enabled</key><false/></dict>'
-# Disable Cmd+Space for "Show Spotlight search"
-defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 64 '<dict><key>enabled</key><false/></dict>'
+# Cmd+Space "Show Spotlight search": enabled on Apple Silicon, disabled on Intel.
+# The arm entry carries the full binding — a bare {enabled=false} write replaces
+# the whole entry and strips the key. Parameters are (ASCII space, kVK_Space,
+# Command mask), matching the User Template factory format of hotkeys 60/61.
+if [[ "$(uname -m)" == "arm64" ]]; then
+	defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 64 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>32</integer><integer>49</integer><integer>1048576</integer></array><key>type</key><string>standard</string></dict></dict>'
+else
+	defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 64 '<dict><key>enabled</key><false/></dict>'
+fi
 # Disable Option+Cmd+Space for "Show Finder search window"
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 65 '<dict><key>enabled</key><false/></dict>'
 # Disable Ctrl+Up for "Mission Control"
@@ -656,59 +668,63 @@ defaults write com.apple.mail DisableInlineAttachmentViewing -bool true
 defaults write com.apple.mail SpellCheckingBehavior -string "NoSpellCheckingEnabled"
 
 ###############################################################################
-# Spotlight                                                                   #
+# Spotlight (Apple Silicon only)                                             #
 ###############################################################################
 
-# Disable Spotlight indexing for any volume that gets mounted
-# [FIXED: Changed path from /.Spotlight-V100 to /Volumes/.Spotlight-V100]
-# [NOTE: This may fail on modern macOS due to SIP - Full Disk Access required]
-sudo defaults write /Volumes/.Spotlight-V100/VolumeConfiguration Exclusions -array "/Volumes" 2>/dev/null || true
+# Intel keeps whatever Spotlight state it already has; only Apple Silicon gets
+# the indexing enable/retune below.
+if [[ "$(uname -m)" == "arm64" ]]; then
+	# Disable Spotlight indexing for any volume that gets mounted
+	# [FIXED: Changed path from /.Spotlight-V100 to /Volumes/.Spotlight-V100]
+	# [NOTE: This may fail on modern macOS due to SIP - Full Disk Access required]
+	sudo defaults write /Volumes/.Spotlight-V100/VolumeConfiguration Exclusions -array "/Volumes" 2>/dev/null || true
 
-# Change indexing order and disable some search results for privacy
-defaults write com.apple.spotlight orderedItems -array \
-	'{"enabled" = 1;"name" = "APPLICATIONS";}' \
-	'{"enabled" = 1;"name" = "SYSTEM_PREFS";}' \
-	'{"enabled" = 1;"name" = "DIRECTORIES";}' \
-	'{"enabled" = 1;"name" = "PDF";}' \
-	'{"enabled" = 1;"name" = "FONTS";}' \
-	'{"enabled" = 0;"name" = "DOCUMENTS";}' \
-	'{"enabled" = 0;"name" = "MESSAGES";}' \
-	'{"enabled" = 0;"name" = "CONTACT";}' \
-	'{"enabled" = 0;"name" = "EVENT_TODO";}' \
-	'{"enabled" = 0;"name" = "IMAGES";}' \
-	'{"enabled" = 0;"name" = "BOOKMARKS";}' \
-	'{"enabled" = 0;"name" = "MUSIC";}' \
-	'{"enabled" = 0;"name" = "MOVIES";}' \
-	'{"enabled" = 0;"name" = "PRESENTATIONS";}' \
-	'{"enabled" = 0;"name" = "SPREADSHEETS";}' \
-	'{"enabled" = 0;"name" = "SOURCE";}' \
-	'{"enabled" = 0;"name" = "MENU_DEFINITION";}' \
-	'{"enabled" = 0;"name" = "MENU_OTHER";}' \
-	'{"enabled" = 0;"name" = "MENU_CONVERSION";}' \
-	'{"enabled" = 0;"name" = "MENU_EXPRESSION";}' \
-	'{"enabled" = 0;"name" = "MENU_WEBSEARCH";}' \
-	'{"enabled" = 0;"name" = "MENU_SPOTLIGHT_SUGGESTIONS";}'
+	# Change indexing order and disable some search results for privacy
+	defaults write com.apple.spotlight orderedItems -array \
+		'{"enabled" = 1;"name" = "APPLICATIONS";}' \
+		'{"enabled" = 1;"name" = "SYSTEM_PREFS";}' \
+		'{"enabled" = 1;"name" = "DIRECTORIES";}' \
+		'{"enabled" = 1;"name" = "PDF";}' \
+		'{"enabled" = 1;"name" = "FONTS";}' \
+		'{"enabled" = 0;"name" = "DOCUMENTS";}' \
+		'{"enabled" = 0;"name" = "MESSAGES";}' \
+		'{"enabled" = 0;"name" = "CONTACT";}' \
+		'{"enabled" = 0;"name" = "EVENT_TODO";}' \
+		'{"enabled" = 0;"name" = "IMAGES";}' \
+		'{"enabled" = 0;"name" = "BOOKMARKS";}' \
+		'{"enabled" = 0;"name" = "MUSIC";}' \
+		'{"enabled" = 0;"name" = "MOVIES";}' \
+		'{"enabled" = 0;"name" = "PRESENTATIONS";}' \
+		'{"enabled" = 0;"name" = "SPREADSHEETS";}' \
+		'{"enabled" = 0;"name" = "SOURCE";}' \
+		'{"enabled" = 0;"name" = "MENU_DEFINITION";}' \
+		'{"enabled" = 0;"name" = "MENU_OTHER";}' \
+		'{"enabled" = 0;"name" = "MENU_CONVERSION";}' \
+		'{"enabled" = 0;"name" = "MENU_EXPRESSION";}' \
+		'{"enabled" = 0;"name" = "MENU_WEBSEARCH";}' \
+		'{"enabled" = 0;"name" = "MENU_SPOTLIGHT_SUGGESTIONS";}'
 
-# Spotlight indexing strategy: build the index once, then disable the live
-# updater to save CPU. The existing index is PRESERVED and remains searchable
-# by Alfred/mdfind; only the background file-watcher is paused.
-#
-# This script turns indexing ON and triggers a full rebuild. Leave it ON until
-# `mdutil -s /System/Volumes/Data` no longer reports active indexing, then
-# disable manually:
-#   sudo mdutil -i off /System/Volumes/Data
-#
-# To refresh the index later (e.g., after installing new apps):
-#   sudo mdutil -i on /System/Volumes/Data
-#   # wait for indexing to finish, then:
-#   sudo mdutil -i off /System/Volumes/Data
-#
-# Do NOT use `killall mds` — it can corrupt the index and trigger reindex storms.
-# Do NOT use `mdutil -E` as a way to DISABLE indexing — it erases and rebuilds
-# the index, which is exactly what the line below uses it for.
-# Do NOT use `mdutil -X` — it disables searching too (Alfred breaks).
-sudo mdutil -i on /System/Volumes/Data 2>/dev/null || true
-sudo mdutil -E /System/Volumes/Data 2>/dev/null || true
+	# Spotlight indexing strategy: build the index once, then disable the live
+	# updater to save CPU. The existing index is PRESERVED and remains searchable
+	# by Alfred/mdfind; only the background file-watcher is paused.
+	#
+	# This script turns indexing ON and triggers a full rebuild. Leave it ON until
+	# `mdutil -s /System/Volumes/Data` no longer reports active indexing, then
+	# disable manually:
+	#   sudo mdutil -i off /System/Volumes/Data
+	#
+	# To refresh the index later (e.g., after installing new apps):
+	#   sudo mdutil -i on /System/Volumes/Data
+	#   # wait for indexing to finish, then:
+	#   sudo mdutil -i off /System/Volumes/Data
+	#
+	# Do NOT use `killall mds` — it can corrupt the index and trigger reindex storms.
+	# Do NOT use `mdutil -E` as a way to DISABLE indexing — it erases and rebuilds
+	# the index, which is exactly what the line below uses it for.
+	# Do NOT use `mdutil -X` — it disables searching too (Alfred breaks).
+	sudo mdutil -i on /System/Volumes/Data 2>/dev/null || true
+	sudo mdutil -E /System/Volumes/Data 2>/dev/null || true
+fi
 
 ###############################################################################
 # Terminal & iTerm 2                                                          #
@@ -853,6 +869,16 @@ defaults write com.google.Chrome.canary PMPrintingExpandedStateForPrint2 -bool t
 # Expand the print dialog by default
 defaults write com.operasoftware.Opera PMPrintingExpandedStateForPrint2 -bool true
 defaults write com.operasoftware.OperaDeveloper PMPrintingExpandedStateForPrint2 -bool true
+
+###############################################################################
+# Remote login (SSH)                                                          #
+###############################################################################
+
+# Remote Login (System Settings → General → Sharing). launchctl rather than
+# `systemsetup -setremotelogin`, which demands Full Disk Access. Re-runs are
+# harmless: enable rewrites the override; bootstrap is suppressed if loaded.
+sudo launchctl enable system/com.openssh.sshd
+sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>/dev/null || true
 
 ###############################################################################
 # Optional: Touch ID for sudo (survives macOS updates)                        #

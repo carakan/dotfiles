@@ -1,8 +1,11 @@
 {
   "$schema": "https://opencode.ai/tui.json",
+  "diff_style": "auto",
+  "plugin": [
+    "opencode-subagent-statusline"
+  ],
   "scroll_acceleration": {
     "enabled": true
   },
-  "scroll_speed": 3,
-  "diff_style": "auto"
+  "scroll_speed": 3
 }

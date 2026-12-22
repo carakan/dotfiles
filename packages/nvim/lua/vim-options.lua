@@ -36,6 +36,10 @@ opt.pumheight = 15
 opt.encoding = 'utf-8'
 opt.fileencoding = 'utf-8'
 opt.wildoptions = { 'pum', 'tagfile' }
+-- Share the system clipboard: yanks/deletes go to macOS (pbcopy) and `p`
+-- reads what other apps copied (pbpaste). Neovim 0.12 has +clipboard and
+-- builds the macunix provider itself; no g:clipboard table is needed.
+opt.clipboard = 'unnamedplus'
 
 -- spf13 inherits: <leader> = ' ', <localleader> = '_'
 vim.g.mapleader = ' '

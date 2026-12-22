@@ -123,14 +123,8 @@
         path: packages/opencode/AGENTS-orchestrator.md
     ~/.config/opencode/.gentle-ai-default-agent.json:
         path: packages/opencode/.gentle-ai-default-agent.json
-    ~/.config/opencode/package.json:
-        path: packages/opencode/package.json
     ~/.config/opencode/agent:
         path: packages/opencode/agent
-    ~/.config/opencode/commands:
-        path: packages/opencode/commands
-    ~/.config/opencode/plugins:
-        path: packages/opencode/plugins
     ~/.config/opencode/skills:
         path: packages/opencode/skills
     # vendor/ (i-have-adhd plugin) intentionally untracked — lives only at ~/.config/opencode/vendor

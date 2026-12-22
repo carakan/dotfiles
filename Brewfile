@@ -180,6 +180,11 @@ brew "asmvik/formulae/skhd"
 # (notarized release) to /usr/local/bin/yabai:
 # https://github.com/Christian-SC26/yabai/releases — brew uninstall yabai was run;
 # do NOT re-add `brew "asmvik/formulae/yabai"` or bundle will downgrade to 7.1.25.
+# Apple Silicon (M3 Pro): brew-managed since 2026-12-15 instead —
+# `brew install christian-sc26/formulae/yabai` (signed fork release v7.11.0;
+# tap formulae need Xcode >= 27 on macOS 27 — Xcode 27.3 installed, old 15.4
+# kept at /Applications/Xcode_old.app). No formula line here on purpose:
+# on Intel the manual /usr/local/bin/yabai + its sudoers sha256 pin must stay.
 # Coding agent with the IDE wired in
 brew "can1357/tap/omp", trusted: true
 # A window border system for macOS

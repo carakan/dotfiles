@@ -303,6 +303,123 @@ was reached lives here.
   `launchctl list` has no globaldelight entries; `/Library/Audio/Plug-Ins/HAL`
   now holds only `ParrotAudioPlugin.driver`; Boom 2 paths remain (untouched).
 
+### arm64 M3 Pro — yabai fork v7.11.0 + engram 3.7.2 installed via brew
+
+- **Prerequisite fixed first.** brew 7.x on macOS 27 runs a fatal
+  "Xcode minimum version" check for any formula it must build from source
+  (custom-tap formulae ship no bottles): Xcode 15.4 (macOS 14.5 SDK only)
+  blocked `brew install` with "too outdated". The user updated to
+  **Xcode 27.3**; the old bundle was preserved as
+  `/Applications/Xcode_old.app`. CLT 27.3 was already present. Switching
+  `xcode-select` alone does NOT help — brew reads the version from the
+  Xcode.app bundle it finds, not from the selected developer dir.
+- **yabai**: `brew tap christian-sc26/formulae` + `brew trust --formula
+  …/yabai` (brew 7 tap-trust), then `brew install
+  christian-sc26/formulae/yabai` → **v7.11.0** at `/opt/homebrew/bin/yabai`
+  (the fork's signed release; Developer ID `Polina Haritonova (DVJTWMLL8X)`,
+  bundle id kept as `com.asmvik.yabai`). `yabai --version` OK. The tap's
+  `Formula/yabai.rb` (v7.11.0) is what brew resolves — a stale root-level
+  `yabai.rb` (v7.1.34) also exists in the tap repo and is ignored.
+  **Service NOT started** — `install-darwin-arm.yaml` deliberately defers
+  the daemons ("config only"); `~/.config/yabai/yabairc` is linked. When
+  wanted: `yabai --start-service` (the fork runs a copy at
+  `~/Library/Application Support/yabai/yabai`), Accessibility grant on
+  first launch, sudoers row for `--load-sa` pinned to the binary sha256
+  (the tap prints the exact command).
+- **engram**: `brew install gentleman-programming/tap/engram` →
+  **3.7.2** (already a Brewfile line; tap trust required like above).
+  Then `engram setup opencode`, which wrote three things:
+  1. MCP entry in `~/.config/opencode/opencode.json` (machine-local file,
+     NOT repo-managed): `engram` → `/opt/homebrew/bin/engram mcp
+     --tools=agent`, type local, enabled.
+  2. Plugin `~/.config/opencode/plugins/engram.ts` (machine-local; session
+     tracking + memory protocol; auto-starts the engram HTTP server).
+  3. `opencode-subagent-statusline` in `packages/opencode/tui.json`
+     (repo-managed symlink — uncommitted change in this repo).
+- **Verification.** `yabai --version` → yabai-v7.11.0; `engram --version`
+  → 3.7.2; `mem_current_project` over MCP → project `dotfiles` (git-remote
+  detection). `~/.engram/engram.db` created on first use. An engram HTTP
+  listener holds port 7437 (plugin-started; `engram ps` reports it
+  unmanaged — cosmetic, no pidfile). Other OpenCode sessions pick the
+  server up after restart.
+
+## 2026-12-14
+
+### macos.sh / macos_arm.sh — Remote Login (SSH) enabled; launchctl section added
+
+- **What changed.** Remote Login was enabled on the M3 Pro via
+  `launchctl enable system/com.openssh.sshd` + `launchctl bootstrap system
+  /System/Library/LaunchDaemons/ssh.plist` (admin prompt). Both scripts get
+  an idempotent "Remote login (SSH)" section with the same two commands.
+- **Why.** User request (SSH into the arm machine). `systemsetup
+  -setremotelogin on` fails with "requires Full Disk Access privileges"
+  from a non-FDA context, so the launchctl path is used — the same mechanism
+  the System Settings toggle drives.
+- **Verification.** `launchctl print system/com.openssh.sshd` → service
+  loaded (state "not running" is normal — launchd spawns sshd per
+  connection); `nc -z localhost 22` → listening; `ssh localhost` → reaches
+  auth ("Permission denied (publickey,password,keyboard-interactive)"), so
+  the daemon answers. `bash -n` clean on both scripts. No
+  `~/.ssh/authorized_keys` yet — key-based login from other machines needs
+  the public key added there first.
+
+### macos.sh / macos_arm.sh — menu bar auto-hide off on Apple Silicon (notch)
+
+- **What changed.** `_HIHideMenuBar` is arch-gated in `macos.sh`
+  (arm64 → `false`, Intel → `true` as before) and set to `false` in
+  `macos_arm.sh`. Both scripts previously forced auto-hide on every Mac.
+- **Why.** The Apple Silicon Macs have a notch: the menu bar renders around
+  it and does not need to auto-hide; Intel machines keep the old behaviour.
+  Both scripts had previously set this domain to `1` on the M3 Pro.
+- **Verification.** `bash -n` clean on both scripts. The gated block from
+  `macos.sh` was run on the arm64 M3 Pro: `defaults read NSGlobalDomain
+  _HIHideMenuBar` → `0` (was `1`), Dock restarted to apply it immediately.
+  User visual check pending.
+
+### packages/macos/macos.sh — Spotlight + Cmd+Space gated to Apple Silicon
+
+- **What changed** (on the Intel-tuned script, at the user's request):
+  - The whole **Spotlight** section (volume exclusions, `orderedItems`,
+    `mdutil -i on` + `mdutil -E`) is now wrapped in
+    `if [[ "$(uname -m)" == "arm64" ]]`. Intel machines keep whatever
+    Spotlight state they already have; the script no longer touches it.
+  - **Cmd+Space "Show Spotlight search"** (symbolichotkey 64) is now
+    arch-gated: on arm64 it is *enabled* with the full key binding; on
+    Intel the old bare `{enabled=false}` disable stays.
+- **Why.** The user wants Spotlight search ("quicksilver" = the native
+  Cmd+Space launcher) and Spotlight indexing on Apple Silicon Macs only.
+  The old unconditional `dict-add 64 '<dict><key>enabled</key><false/></dict>'`
+  not only disabled the hotkey — `-dict-add` with a dict **replaces the whole
+  entry**, stripping the built-in `value.parameters` binding, so even flipping
+  `enabled` back to true on such an entry leaves Cmd+Space unbound.
+- **How the arm entry is specified.** Full binding written on arm64:
+  `64 = { enabled=1; value = { parameters = (32, 49, 1048576); type =
+  "standard" } }`. Parameter format decoded from the **User Template factory
+  plists** (`/System/Library/Templates/Data/Library/User Template/English.lproj/
+  Library/Preferences/com.apple.symbolichotkeys.plist`): hotkey 60
+  (Ctrl+Space) = `(32, 49, 262144)`, hotkey 61 (Ctrl+Opt+Space) =
+  `(32, 49, 786432)` → `(ASCII space 32, kVK_Space 49, NSEvent modifier
+  mask)`; Command = `1<<20` = `1048576`. The factory template contains **no
+  entry for 64** — the default "Cmd+Space enabled" is built into the system,
+  so deleting the user override would also restore it (that was the fallback
+  approach; the explicit write was chosen because it travels the same
+  cfprefsd path the original disable took, and is self-documenting).
+- **Verification.** `bash -n packages/macos/macos.sh` → OK. The new hotkey
+  block (extracted verbatim, lines 475–483) was run on the arm64 M3 Pro
+  (macOS 27.2.1): `plutil -p ~/Library/Preferences/com.apple.symbolichotkeys.plist`
+  now shows `"64" => { enabled => true; parameters = (32, 49, 1048576);
+  type = standard }`. Before the change the entry was `{enabled=false}` with
+  no value (backup of the pre-change plist was kept in the opencode temp dir).
+  **Human check pending**: synthetic `CGEventPost` probes do not work from
+  this agent session (volume-key control test: volume 38→38, no windows
+  appear), so Cmd+Space itself had to be pressed by the user — **confirmed
+  working the same day** without a logout; the cfprefsd write path
+  propagates live.
+- **Known duplicate, pending decision.** `packages/macos/macos_arm.sh` line
+  529 still has the bare `dict-add 64 '<dict><key>enabled</key><false/></dict>'`
+  (`dw` variant) — running that script on the arm machine re-strips the
+  binding. Mirroring the macos.sh fix there was not requested and not done.
+
 ## 2026-12-11
 
 ### packages/sh: zsh-autocomplete installed and wired (test)

@@ -11,10 +11,11 @@
 -- own main-branch rewrite of the legacy master-branch block) + the legacy
 -- vimrc.local option fixes.
 --
--- install_dir: legacy used '/usr/local/lib/nvim' so parsers live next to the
--- ones the legacy chain already installed instead of a second copy under
--- stdpath('data')/site. setup() prepends it to 'runtimepath'.
-local INSTALL_DIR = '/usr/local/lib/nvim'
+-- install_dir: legacy (Intel) used '/usr/local/lib/nvim' so parsers lived next
+-- to the ones the legacy chain had already installed. That path is root-owned
+-- and absent on Apple Silicon; there, nil keeps nvim-treesitter's default
+-- (stdpath('data')/site), which is writable by the user.
+local INSTALL_DIR = vim.fn.isdirectory('/usr/local/lib/nvim') == 1 and '/usr/local/lib/nvim' or nil
 
 -- Union of the legacy parser list (vimrc.local-era) and the phase-1 list.
 -- 'jsonc' was dropped: nvim-treesitter reports it as an unsupported language.

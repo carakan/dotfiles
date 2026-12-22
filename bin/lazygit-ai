@@ -1,74 +1,334 @@
 #!/bin/sh
 # lazygit-ai — single entry point for lazygit's AI commit actions.
-# All logic lives here (prompt, API call, guards, footer); the lazygit custom
-# commands in packages/lazygit/config.yml are one-liners.
+# All logic lives here (snapshot, agent call, guards, footer); the lazygit
+# custom commands in packages/lazygit/config.yml are one-liners.
 #
 # Usage:
-#   lazygit-ai message   write qwen's message to the commit-panel draft
+#   lazygit-ai message   write the agent's message to the commit-panel draft
 #                        ($GIT_DIR/LAZYGIT_PENDING_COMMIT); lazygit `c` reviews it
 #   lazygit-ai commit    generate and commit immediately
 #
-# Prompt: packages/lazygit/prompt (linked to ~/.config/lazygit-ai/prompt),
-# override with LAZYGIT_AI_PROMPT. Other env: LAZYGIT_AI_URL,
-# LAZYGIT_AI_MODEL, LAZYGIT_AI_TIMEOUT, TOSHLLM_API_KEY.
+# The staged diff is never sent to the model. It is written to a private
+# snapshot directory - DIGEST (recent commit subjects, one line per file and
+# the start of every patch) plus one complete patch per file - and the local
+# agent (omp) is started there with read-only tools. The model answers from
+# DIGEST and opens a patch only where it wants depth, so a longer diff costs
+# a few more lines there instead of overflowing the context, which is how
+# the old single chat request died. The run is driven over omp's RPC mode
+# with a read budget, so a model that keeps reading cannot run out the clock.
+#
+# Model: by default whatever llama-server serves at LAZYGIT_AI_URL (ToshLLM,
+# http://127.0.0.1:8080), discovered through /v1/models. LAZYGIT_AI_MODEL
+# overrides it: a bare name is that server's model id, a `provider/id`
+# (e.g. llama-pi/qwen3.8-pi) is any selector omp knows and skips the lookup.
+# Prompt: packages/lazygit/prompt (linked to ~/.config/lazygit-ai/prompt) is
+# the agent's system prompt; override with LAZYGIT_AI_PROMPT.
+# Other env: LAZYGIT_AI_TIMEOUT (seconds for the whole run, default 180),
+# LAZYGIT_AI_MAX_READS (tool calls a turn may finish before it is aborted and
+# told to answer, default 5), LAZYGIT_AI_KEEP=1 (keep the workspace for
+# inspection), TOSHLLM_API_KEY (or ~/.config/toshllm/api-key; optional - a
+# server started without --api-key needs none).
 set -eu
 
+die() { echo "lazygit-ai: $*" >&2; exit 1; }
+
 MODE=${1:-}
-[ "$MODE" = "message" ] || [ "$MODE" = "commit" ] || {
+[ "$MODE" = message ] || [ "$MODE" = commit ] || {
 	echo "usage: lazygit-ai message|commit" >&2
 	exit 2
 }
 
 URL=${LAZYGIT_AI_URL:-http://127.0.0.1:8080/v1/chat/completions}
-MODEL=${LAZYGIT_AI_MODEL:-qwen}
-TIMEOUT=${LAZYGIT_AI_TIMEOUT:-120}
+MODEL=${LAZYGIT_AI_MODEL:-}
+TIMEOUT=${LAZYGIT_AI_TIMEOUT:-180}
 PROMPT_FILE=${LAZYGIT_AI_PROMPT:-$HOME/.config/lazygit-ai/prompt}
 KEY=${TOSHLLM_API_KEY:-}
 [ -n "$KEY" ] || KEY=$(cat "$HOME/.config/toshllm/api-key" 2>/dev/null || true)
-[ -n "$KEY" ] || {
-	echo "lazygit-ai: no API key (TOSHLLM_API_KEY or ~/.config/toshllm/api-key)" >&2
-	exit 1
-}
-[ -f "$PROMPT_FILE" ] || {
-	echo "lazygit-ai: prompt file not found: $PROMPT_FILE" >&2
-	exit 1
-}
+BASE=${URL%/chat/completions}
+SERVER=${BASE%/v1}
 
-M_DIFF=$(git diff --cached --diff-filter=M)
-OTHER=$(git diff --cached --diff-filter=m --name-status)
-[ -n "$M_DIFF" ] || [ -n "$OTHER" ] || { echo "No staged changes." >&2; exit 1; }
-
-PROMPT=$(cat "$PROMPT_FILE")
-
-# Stream the whole chain: the diff never travels through argv (macOS E2BIG
-# cap is ~256 KB per argument). Only MODIFIED tracked files go in as a real
-# diff; everything else (added/deleted/renamed) is passed as name/status
-# reference so huge new files can't overflow the model context. Response is
-# captured so the guard can surface the server's own error message.
-RESP=$(
-	git diff --cached --diff-filter=M |
-	jq -Rs --arg model "$MODEL" --arg prompt "$PROMPT" --arg other "$OTHER" \
-		'(. | rtrimstr("\n")) as $mdiff |
-		{model:$model, messages:[
-			{role:"system", content:$prompt},
-			{role:"user", content:("## Modified files (full diff)\n" + $mdiff +
-				"\n\n## Other staged files (names only - contents NOT included)\n" + $other)}
-		]}' |
-	curl -sS --max-time "$TIMEOUT" "$URL" \
-		-H "Authorization: Bearer $KEY" \
-		-H "Content-Type: application/json" \
-		--data-binary @-
-) || {
-	echo "lazygit-ai: LLM call failed or returned nothing" >&2
+for tool in omp curl jq; do
+	command -v "$tool" >/dev/null 2>&1 || die "$tool is not on PATH"
+done
+[ -f "$PROMPT_FILE" ] || die "prompt file not found: $PROMPT_FILE"
+git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
+# Nothing to describe: fail before any model is loaded.
+if git diff --cached --quiet; then
+	echo "No staged changes." >&2
 	exit 1
-}
+fi
 
-MSG=$(printf '%s' "$RESP" | jq -r '.choices[0]?.message.content? // "" | split("</think>")[-1] | gsub("^\\s+|\\s+$";"")' 2>/dev/null) || true
-[ -n "$MSG" ] || {
-	ERR=$(printf '%s' "$RESP" | jq -r '.error.message // empty' 2>/dev/null || true)
-	echo "lazygit-ai: LLM call failed${ERR:+: $ERR}" >&2
-	exit 1
+# Which model the agent runs on. An explicit `provider/id` is any selector
+# omp knows and needs no server. Otherwise the server at LAZYGIT_AI_URL is
+# asked what it serves: ToshLLM reports the loaded GGUF path, which is also
+# the id omp's llama.cpp provider discovers for it.
+case "$MODEL" in
+*/*)
+	SELECTOR=$MODEL
+	;;
+*)
+	set --
+	[ -z "$KEY" ] || set -- -H "Authorization: Bearer $KEY"
+	# The status line is read apart from the body, so a rejected key is not
+	# reported as a dead server.
+	RESP=$(curl -sS --max-time 10 -w '\n%{http_code}' "$@" "$BASE/models" 2>/dev/null) ||
+		RESP="000"
+	CODE=$(printf '%s' "$RESP" | tail -n 1)
+	case "$CODE" in
+	200) ;;
+	000) die "no model server at $SERVER - is it running?" ;;
+	401 | 403)
+		die "$SERVER rejected the API key (TOSHLLM_API_KEY or ~/.config/toshllm/api-key)"
+		;;
+	*) die "$SERVER answered HTTP $CODE to $BASE/models" ;;
+	esac
+	SERVED=$(printf '%s' "$RESP" | sed '$d' | jq -r '.data[0].id // empty')
+	[ -n "$SERVED" ] || die "$SERVER lists no model at $BASE/models"
+	SELECTOR="llama.cpp/${MODEL:-$SERVED}"
+	;;
+esac
+
+# Private workspace: the snapshot the agent reads, and the omp overlay that
+# keeps its tool loop sane in a small context window.
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/lazygit-ai.XXXXXX")
+if [ "${LAZYGIT_AI_KEEP:-0}" = 1 ]; then
+	echo "lazygit-ai: workspace kept at $WORK" >&2
+else
+	trap 'rm -rf "$WORK"' EXIT
+fi
+SNAP="$WORK/snapshot"
+mkdir -p "$SNAP"
+
+# The agent's single entry point is DIGEST, sized to one read: the
+# recent commit subjects (the style reference), one row per staged file
+# (status, +adds, -dels, patch line count, patch file, path) and the start of
+# every patch - its changed lines only, as many as the line budget allows.
+# NNNN.patch next to it holds one file's complete diff. The model answers
+# from DIGEST and opens a patch only where it wants depth: left to page
+# through the patches on its own, it spent up to 31 tool calls - 30 of them
+# on one file - or ran out of time (measured 2026-11-27, 44 staged files).
+#
+# Prefixes and rename detection are pinned: the path is read off the
+# `+++ b/<path>` header, and a rename is the intent of a change, so it must
+# not depend on the user's diff.renames. A single awk pass writes everything;
+# `-` marks a count a binary patch does not have.
+#
+# Lines longer than MAXLINE characters (minified bundles, source maps,
+# embedded blobs) are cut with a marker: left whole, one 15k-character line
+# made the read tool report ~500 pseudo-lines, and the model paged through
+# that garbage until the run timed out.
+MAXLINE=500
+# Recent subjects; empty on a repository's first commit, where git log fails.
+git log -10 --format=%s >"$WORK/subjects" 2>/dev/null || : >"$WORK/subjects"
+git -c core.quotePath=false diff --cached --no-color --no-ext-diff --find-renames \
+	--src-prefix=a/ --dst-prefix=b/ >"$WORK/staged.diff"
+awk -v dir="$SNAP" -v max="$MAXLINE" -v subjects="$WORK/subjects" -v CAP=40 '
+	function flush() {
+		if (n)
+			row[n] = sprintf("%s\t%s\t%s\t%d\t%s\t%s", st, (bin ? "-" : a), (bin ? "-" : d), nl, pf, path)
+	}
+	/^diff --git / {
+		flush()
+		if (n) close(out)
+		n++; pf = sprintf("%04d.patch", n)
+		st = "M"; a = 0; d = 0; nl = 0; inhunk = 0; bin = 0; path = ""; oldpath = ""
+		tot[n] = 0; kept[n] = 0
+		out = dir "/" pf
+	}
+	{
+		if (length($0) > max)
+			$0 = substr($0, 1, max) " ...[+" (length($0) - max) " chars]"
+		print > out; nl++
+	}
+	!inhunk && /^@@/ { inhunk = 1 }
+	!inhunk {
+		if ($0 ~ /^new file mode /) st = "A"
+		else if ($0 ~ /^deleted file mode /) st = "D"
+		else if ($0 ~ /^rename (from|to) /) st = "R"
+		else if ($0 ~ /^copy (from|to) /) st = "C"
+		else if ($0 ~ /^Binary files /) {
+			bin = 1; path = $0
+			sub(/^Binary files .* b\//, "", path); sub(/ differ$/, "", path)
+		}
+		else if ($0 ~ /^\+\+\+ b\//) { path = $0; sub(/^\+\+\+ b\//, "", path) }
+		else if ($0 ~ /^\+\+\+ \/dev\/null/) path = oldpath
+		else if ($0 ~ /^--- a\//) { oldpath = $0; sub(/^--- a\//, "", oldpath) }
+		next
+	}
+	# Changed lines for the excerpt; up to CAP are buffered, END picks how many
+	# the line budget allows. Excerpt lines are cut shorter than patch lines.
+	/^[-+]/ {
+		if (/^\+/) a++; else d++
+		tot[n]++
+		if (kept[n] < CAP) {
+			line = $0
+			if (length(line) > 200) line = substr(line, 1, 200) " ...[+" (length(line) - 200) " chars]"
+			ex[n, ++kept[n]] = line
+		}
+	}
+	END {
+		flush()
+		if (n) close(out)
+		# 15 fixed lines, then a row and a title per file, so the digest stays
+		# within one 300-line read up to about 285 files (past that the table
+		# alone needs more). Given two pages, the model read the first and
+		# never asked for the rest (measured 2026-11-27).
+		L = int((285 - 2 * n) / n)
+		if (L > CAP) L = CAP
+		if (L < 0) L = 0
+		print "# Recent commit subjects - match their style, type and scope"
+		while ((getline line < subjects) > 0) print line
+		close(subjects)
+		print ""
+		print "# Staged files: status\t+adds\t-dels\tpatch-lines\tpatch\tpath"
+		for (i = 1; i <= n; i++) print row[i]
+		print ""
+		print "# Start of every patch: changed lines only, at most " L " per file. A complete diff: read 0005.patch:1-120"
+		for (i = 1; i <= n; i++) {
+			split(row[i], r, "\t")
+			title = "## " r[5] "  " r[1] " +" r[2] " -" r[3] "  " r[6]
+			if (r[2] == "-") title = title "  (binary)"
+			else if (tot[i] > L) title = title "  (first " L " of " tot[i] " changed lines)"
+			print title
+			for (j = 1; j <= kept[i] && j <= L; j++) print ex[i, j]
+		}
+	}' "$WORK/staged.diff" >"$SNAP/DIGEST"
+rm -f "$WORK/staged.diff" "$WORK/subjects"
+grep -q "^## " "$SNAP/DIGEST" || die "could not read the staged diff"
+
+# omp's compaction defaults are tuned for 200k-token windows: in the 32k
+# window of a local model they fire at about 16k tokens and then try to keep
+# 20k of recent messages verbatim, so nothing is reclaimed and the agent
+# re-reads its way into a loop (measured 2026-11-27: four compactions, no
+# answer). Fire late, keep little, so a summary replaces the reads and the
+# model answers instead of starting over.
+cat >"$WORK/omp-config.yml" <<'EOF'
+compaction:
+  thresholdTokens: 22000
+  keepRecentTokens: 4000
+EOF
+
+# The agent gets the directory and nothing else: no diff on argv, and stdin
+# carries RPC commands only. Tools are read-only by construction - a local
+# model must not be able to touch the index or the working tree from inside
+# lazygit. Session-inheritance variables are dropped so a lazygit started
+# from inside an omp session does not attach the child to the parent's
+# session.
+#
+# The run is driven over omp's RPC mode because `omp -p` ends only when the
+# model decides to, and this one does not always decide: left alone it spent
+# 11 tool calls on one 528-line patch - five of them the same line range -
+# and answered after 136 s (measured 2026-11-27). Here the script counts
+# finished tool calls and, once a turn passes MAX_READS, aborts the turn and
+# asks for the message outright, at most FORCE times, all within TIMEOUT.
+# The feeder turns command files into stdin lines; the wrapper records the
+# agent's exit code, so an agent that dies early is reported at once instead
+# of at the deadline.
+if [ -n "$KEY" ]; then
+	export LLAMA_CPP_API_KEY="$KEY"
+fi
+export LLAMA_CPP_BASE_URL="$SERVER"
+# One read for DIGEST, up to three patches as the prompt allows, and the
+# fifth read is what cuts a turn that will not stop.
+MAX_READS=${LAZYGIT_AI_MAX_READS:-5}
+FORCE=2
+RPC_OUT="$WORK/rpc.out"
+TASK_JSON=$(jq -cn --arg m "The current directory is the snapshot of the staged changes. Write the commit message." \
+	'{id: "p1", type: "prompt", message: $m}')
+(
+	printf '%s\n' "$TASK_JSON"
+	while [ ! -e "$WORK/rpc.done" ]; do
+		if [ -f "$WORK/rpc.next" ]; then
+			cat "$WORK/rpc.next"
+			rm -f "$WORK/rpc.next"
+		fi
+		sleep 1
+	done
+) | (
+	env -u PI_SESSION_ID -u PI_SESSION_FILE -u PI_TOOL_CALL_ID \
+		-u PI_TERMINAL_OWNER_PID \
+		omp --mode rpc --no-session --no-tools --tools read,grep,glob \
+		--no-extensions --no-skills --no-rules --no-context-files --no-lsp \
+		--offline --thinking low --config "$WORK/omp-config.yml" \
+		--model "$SELECTOR" --cwd "$SNAP" --system-prompt "$(cat "$PROMPT_FILE")" \
+	>"$RPC_OUT" 2>"$WORK/agent.log" && echo 0 >"$WORK/agent.rc" || echo $? >"$WORK/agent.rc"
+) &
+AGENT_PID=$!
+rpc() { # rpc <id> <type> <message>
+	jq -cn --arg id "$1" --arg type "$2" --arg message "$3" \
+		'{id: $id, type: $type, message: $message}' >"$WORK/rpc.next.tmp"
+	mv -f "$WORK/rpc.next.tmp" "$WORK/rpc.next"
 }
+result_status() { # how the current prompt ended, once it has ended
+	jq -r --arg id "p$round" \
+		'select(.type == "prompt_result" and .id == $id) | .status' "$RPC_OUT" 2>/dev/null |
+		tail -n 1
+}
+tool_calls() {
+	jq -r 'if .type == "agent_start" then "start"
+		elif .type == "tool_execution_end" then "tool" else empty end' "$RPC_OUT" 2>/dev/null |
+		awk '/^start$/ { n = 0 } /^tool$/ { n++ } END { print n + 0 }'
+}
+round=1
+DEADLINE=$(( $(date +%s) + TIMEOUT ))
+STATUS=""
+while [ ! -e "$WORK/agent.rc" ]; do
+	STATUS=$(result_status)
+	if [ -n "$STATUS" ]; then break; fi
+	if [ "$(date +%s)" -ge "$DEADLINE" ]; then STATUS=timeout; break; fi
+	if [ "$round" -le "$FORCE" ] && [ "$(tool_calls)" -ge "$MAX_READS" ]; then
+		round=$((round + 1))
+		rpc "p$round" abort_and_prompt "Stop reading. Write the commit message now, from what you have already read. Do not call any tools. Reply with the commit message only."
+	fi
+	sleep 1
+done
+# The agent may have answered and exited during the last sleep.
+[ -n "$STATUS" ] || STATUS=$(result_status)
+: >"$WORK/rpc.done"
+if [ "$STATUS" = timeout ]; then
+	pkill -TERM -P "$AGENT_PID" 2>/dev/null || true
+	wait "$AGENT_PID" 2>/dev/null || true
+	die "agent did not answer within ${TIMEOUT}s (turn $round, at most ${MAX_READS} reads per turn)"
+fi
+wait "$AGENT_PID" 2>/dev/null || true
+case "$STATUS" in
+completed) ;;
+error)
+	die "agent failed: $(jq -r --arg id "p$round" \
+		'select(.type == "prompt_result" and .id == $id) | .error.message' "$RPC_OUT" 2>/dev/null |
+		tail -n 1)"
+	;;
+*)
+	REASON=$(tr -s '\n' ' ' <"$WORK/agent.log" | cut -c1-400)
+	die "agent failed (exit $(cat "$WORK/agent.rc" 2>/dev/null)):${REASON:+ $REASON}"
+	;;
+esac
+MSG=$(jq -r '[select(.type == "message_end" and .message.role == "assistant")
+	| (.message.content // []) | map(select(.type == "text") | .text) | join("")]
+	| map(select(length > 0)) | last // empty' "$RPC_OUT" 2>/dev/null)
+
+# The message, nothing else: drop reasoning blocks, a wrapping code fence,
+# surrounding whitespace and any preamble ahead of the subject. The local
+# model opens roughly one reply in eight with a sentence about the changes
+# despite being told not to, and lazygit would make that sentence the commit
+# summary. The subject is the first line in conventional-commit form; a
+# preamble never starts with one, not even when it quotes a subject.
+MSG=$(printf '%s' "$MSG" | jq -rRs '
+	def trim: sub("\\A\\s+"; "") | sub("\\s+\\z"; "");
+	def unfence:
+		(split("\n")) as $l
+		| if ($l | length) > 2 and ($l[0] | test("^```")) and ($l[-1] | test("^```$"))
+		  then ($l[1:-1] | join("\n") | trim) else . end;
+	gsub("(?s)<think>.*?</think>"; "") | sub("(?s)<think>.*$"; "")
+	| trim | unfence
+	| (split("\n")) as $l
+	| ($l | to_entries
+		| map(select(.value | test("^(feat|fix|refactor|chore|test|docs|perf|build|ci|style|revert)(\\([^)]*\\))?!?: ")))
+		| .[0].key) as $k
+	| if $k != null and $k > 0 then ($l[$k:] | join("\n")) else . end
+	| trim') || die "could not parse the agent's reply"
+[ -n "$MSG" ] || die "agent returned an empty message"
+
 footer() {
 	if [ -n "${TMUX:-}" ]; then tmux display-message -d 5000 "$1"; fi
 	return 0
@@ -76,14 +336,19 @@ footer() {
 
 case "$MODE" in
 message)
-	# lazygit preserved-draft format: summary \n body (first line = summary).
+	# lazygit preserved-draft format: summary and description joined by a
+	# single newline (lazygit SplitPreservedCommitMessage), no trailing
+	# newline - the same bytes lazygit itself writes.
 	printf '%s' "$MSG" |
-		jq -rRs 'rtrimstr("\n") | split("\n") as $l | $l[0] + "\n" + (($l[1:] | join("\n")) | sub("^\\n+";""))' \
-			> "$(git rev-parse --absolute-git-dir)/LAZYGIT_PENDING_COMMIT"
+		jq -jRs 'split("\n") as $l | $l[0] + "\n" + (($l[1:] | join("\n")) | sub("^\\n+";""))' \
+		> "$(git rev-parse --absolute-git-dir)/LAZYGIT_PENDING_COMMIT"
 	footer "Ready to commit with LLM - press c to review and commit"
 	;;
 commit)
 	git commit -m "$MSG"
+	# A draft left by an earlier `message` run now describes committed
+	# changes, and lazygit would pre-fill it into the next `c`.
+	rm -f "$(git rev-parse --absolute-git-dir)/LAZYGIT_PENDING_COMMIT"
 	footer "LLM commit done: $(printf '%s' "$MSG" | head -n 1)"
 	;;
 esac

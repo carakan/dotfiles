@@ -1,10 +1,23 @@
 # zshrc-darwin — macOS-only shell setup, sourced at the tail of zshrc.
 
-# Consolidated PATH — single mutation, no `brew --prefix` subprocess
-path=(~/.cargo/bin
-      /usr/local/bin /usr/local/sbin
-      ~/.local/bin
-      /usr/bin /bin /usr/sbin /sbin)
+# Consolidated PATH — single mutation, no `brew --prefix` subprocess.
+# Apple Silicon Homebrew lives in /opt/homebrew; keep /usr/local as an
+# Intel-tool fallback for anything still installed there.
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  path=(~/.cargo/bin
+        /opt/homebrew/bin /opt/homebrew/sbin
+        /usr/local/bin /usr/local/sbin
+        ~/.local/bin
+        /usr/bin /bin /usr/sbin /sbin)
+else
+  path=(~/.cargo/bin
+        /usr/local/bin /usr/local/sbin
+        ~/.local/bin
+        /usr/bin /bin /usr/sbin /sbin)
+fi
+# keg-only formulae whose binaries scripts call directly (never linked by brew)
+[[ -d /opt/homebrew/opt/postgresql@15/bin ]] && path=(/opt/homebrew/opt/postgresql@15/bin $path)
+
 typeset -U path; export PATH
 
 export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"
