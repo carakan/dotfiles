@@ -22,7 +22,7 @@ if [ "${TMUX_CLIENT_WIDTH:-0}" -lt 140 ]; then
     export TMUX_FZF_OPTIONS="-p -w 96% -h 88% -m --layout=reverse --border=rounded --border-label=' fzf ' --border-label-pos=3 --separator='─' --info=inline --padding='1,0,0,0' --color=$COLOR"
 fi
 
-export TMUX_FZF_ORDER='session|window|pane|command|keybinding|clipboard|process|copy-mode'
+export TMUX_FZF_ORDER='session|window|pane|command|keybinding|clipboard|process|quota|tasks|revive|copy-mode'
 
 # Quick jump — pressing <n> accepts the nth action directly. Digits, not
 # ctrl-<n>: fzf 0.74 rejects ctrl-digit key names ("unsupported key"), and the
