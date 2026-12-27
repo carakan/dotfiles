@@ -14,6 +14,13 @@ was reached lives here.
 
 ## 2026-12-21
 
+### packages/omp: disable advisor runtime
+
+- **What.** Set `advisor.enabled: false` in `packages/omp/agent/config.yml`
+  so omp stops injecting advisory review notes each turn.
+- **Verified.** `omp config get advisor.enabled` → `false`; the live
+  `~/.omp/agent/config.yml` symlink still resolves to the repo copy.
+
 ### packages/lazygit: highlight unmerged commits in branch log
 
 - **What.** Added `packages/lazygit/branch-log.sh` and pointed

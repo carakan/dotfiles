@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 BENCH_DIR = Path("/var/folders/4k/p68p4w1n6sbbx0xglr90jdq00000gn/T/opencode/qwen-bench")
 API_URL = "http://127.0.0.1:8080/v1/chat/completions"
-API_KEY = os.environ.get("LLAMACPP_API_KEY", "lwg2ES6mX5q2scPQRXhmAusKyT5IWom8")
+API_KEY = os.environ.get("LLAMACPP_API_KEY") or open(os.path.expanduser("~/.config/toshllm/api-key")).read().strip()
 
 MODELS = {
     "qwen": ("/Users/carakan/models/Qwen3.6-14B-A3B-FableVibes-Q5_K_M.gguf", "/tmp/qwen-bench-results.json"),

@@ -6,7 +6,7 @@ import json
 import os, time, urllib.request
 
 API = "http://127.0.0.1:8080/v1/chat/completions"
-KEY = os.environ.get("LLAMACPP_API_KEY", "lwg2ES6mX5q2scPQRXhmAusKyT5IWom8")
+KEY = os.environ.get("LLAMACPP_API_KEY") or open(os.path.expanduser("~/.config/toshllm/api-key")).read().strip()
 MODEL = None  # whatever is loaded
 
 TOOLS = [

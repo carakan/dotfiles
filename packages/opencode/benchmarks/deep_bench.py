@@ -9,10 +9,10 @@ Always re-verify an anomaly with a control before blaming the model.
 Usage: python3 deep_bench.py [n_lines ...]   (default: 2200 560 80)
 Grades needles exactly; reasoning/knowledge answers are printed for review.
 """
-import json, random, sys, time, urllib.request
+import json, os, random, sys, time, urllib.request
 
 API = "http://127.0.0.1:8080/v1/chat/completions"
-KEY = __import__("os").environ.get("LLAMACPP_API_KEY", "lwg2ES6mX5q2scPQRXhmAusKyT5IWom8")
+KEY = os.environ.get("LLAMACPP_API_KEY") or open(os.path.expanduser("~/.config/toshllm/api-key")).read().strip()
 
 def ask(content, max_tokens=300, temperature=0.1):
     payload = {"model": "local", "max_tokens": max_tokens,
