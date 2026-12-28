@@ -18,7 +18,6 @@
   pager = delta
 	autocrlf = input
 [commit]
-  gpgsign = true
 [pull]
 	rebase = true
 [rebase]

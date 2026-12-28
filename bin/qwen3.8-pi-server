@@ -29,9 +29,9 @@
 # Any extra arguments are passed straight to llama-server.
 set -euo pipefail
 
-MODEL="${MODEL:-/Users/carakan/models/Qwen3.8-27B-UD-IQ3_XXS.gguf}"
-LORA="${LORA:-/Users/carakan/models/Qwen3.8-27B-pi-lora-F16.gguf}"
-SERVER="${SERVER:-/Users/carakan/development/toshllm/dist/ToshLLM.app/Contents/Resources/bin/llama-server}"
+MODEL="${MODEL:-$HOME/models/Qwen3.8-27B-UD-IQ3_XXS.gguf}"
+LORA="${LORA:-$HOME/models/Qwen3.8-27B-pi-lora-F16.gguf}"
+SERVER="${SERVER:-$HOME/development/toshllm/dist/ToshLLM.app/Contents/Resources/bin/llama-server}"
 PORT="${PORT:-9931}"
 HOST="${HOST:-127.0.0.1}"
 CTX="${CTX:-32768}"

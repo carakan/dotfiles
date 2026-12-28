@@ -10,18 +10,19 @@ import sys
 import time
 import urllib.request
 import subprocess
+import tempfile
 from pathlib import Path
 from dataclasses import dataclass
 
-BENCH_DIR = Path("/var/folders/4k/p68p4w1n6sbbx0xglr90jdq00000gn/T/opencode/qwen-bench")
+BENCH_DIR = Path(tempfile.gettempdir()) / "opencode" / "qwen-bench"
 API_URL = "http://127.0.0.1:8080/v1/chat/completions"
 API_KEY = os.environ.get("LLAMACPP_API_KEY", "lwg2ES6mX5q2scPQRXhmAusKyT5IWom8")
 
 MODELS = {
-    "qwen": ("/Users/carakan/models/Qwen3.6-14B-A3B-FableVibes-Q5_K_M.gguf", "/tmp/qwen-bench-results.json"),
-    "ds": ("/Users/carakan/models/DeepSeek-Coder-V2-Lite-Instruct-Q5_K_M.gguf", "/tmp/ds-bench-results.json"),
-    "rco": ("/Users/carakan/models/Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf", "/tmp/rco-bench-results.json"),
-    "ud3x": ("/Users/carakan/models/Qwen3.8-27B-UD-IQ3_XXS.gguf", "/tmp/ud3x-bench-results.json"),
+    "qwen": (os.path.expanduser("~/models/Qwen3.6-14B-A3B-FableVibes-Q5_K_M.gguf"), "/tmp/qwen-bench-results.json"),
+    "ds": (os.path.expanduser("~/models/DeepSeek-Coder-V2-Lite-Instruct-Q5_K_M.gguf"), "/tmp/ds-bench-results.json"),
+    "rco": (os.path.expanduser("~/models/Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf"), "/tmp/rco-bench-results.json"),
+    "ud3x": (os.path.expanduser("~/models/Qwen3.8-27B-UD-IQ3_XXS.gguf"), "/tmp/ud3x-bench-results.json"),
 }
 if (sys.argv[1] if len(sys.argv) > 1 else "") == "auto":
     import urllib.request as _u

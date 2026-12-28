@@ -33,7 +33,7 @@
 # Exclusions live in ~/.ignore (shared with fd via ~/.fdignore), which also
 # carries the !negations. ~/.ignore alone is inert in rg 15 for subtree
 # searches, so it is wired explicitly below.
---ignore-file=/Users/carakan/.ignore
+--ignore-file=@HOME@/.ignore
 
 # --- Colors (harmonized with the kitty theme) ---
 # Match: bold black on yellow — same cue as fzf hl (#ecb90f).

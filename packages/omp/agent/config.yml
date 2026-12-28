@@ -7,6 +7,7 @@ modelRoles:
   worker: local/sonic
   advisor: synthetic/hf:moonshotai/Kimi-K3.1-Pro:high
   review: zai/glm-5.3-flash:high
+  default: qwen4-local/qwen4-35b-a3b-iq4_xs
 # The local Strata server (the abliterated Qwen4-35B-A3B on the RX 6800 XT).
 # Switch to it with:  omp --preset=local-qwen4
 modelPresets:

@@ -15,11 +15,11 @@ API = "http://127.0.0.1:8080/v1/chat/completions"
 KEY = os.environ.get("LLAMACPP_API_KEY", "lwg2ES6mX5q2scPQRXhmAusKyT5IWom8")
 
 CASES = [
-    ("/Users/carakan/Downloads/image-20250701-203917.png",
+    (os.path.expanduser("~/Downloads/image-20250701-203917.png"),
      "Read EXACTLY, verbatim: (1) the title of the popup dialog, (2) the URL in the address bar, "
      "(3) the brand name top-left of the web page, (4) the weather text near the clock in the taskbar, "
      "(5) the laptop brand visible below the screen."),
-    ("/Users/carakan/Downloads/433485762_939324391526784_859446327984595866_n.jpg",
+    (os.path.expanduser("~/Downloads/433485762_939324391526784_859446327984595866_n.jpg"),
      "Answer precisely: (1) how many people are in the photo, (2) which country's flag is behind them "
      "(name the country), (3) the colors of the costumes left vs right, (4) any watermark or photographer "
      "text visible, verbatim."),

@@ -154,7 +154,7 @@ git:
   # log on lazygit's own graph — drop customLogCommand to use that instead.)
   branchLogs:
     - name: Branch log
-      customLogCommand: "$HOME/.dotfiles/packages/lazygit/branch-log.sh {{branchName}}"
+      customLogCommand: "/home/carakan/.dotfiles/packages/lazygit/branch-log.sh {{branchName}}"
       wrapLines: false
 # 0.68: `update.days: 0` turns off lazygit's own update checker. lazygit is
 # installed and upgraded through Homebrew (`brew upgrade lazygit`); a manual
