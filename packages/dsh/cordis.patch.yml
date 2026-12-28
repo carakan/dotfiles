@@ -1,0 +1,35 @@
+# DeepSeek Harness — HOME patch. Applies to EVERY profile (desktop/web/headless).
+#
+# Supplies the local qwen4 provider (NoTensorStrata strata-q40, OpenAI-compatible)
+# and makes it the default model, overriding the built-in default
+# (deepseek-official/deepseek-flash), which has no DEEPSEEK_API_KEY on this box
+# and would otherwise fail every request with MISSING_CREDENTIAL.
+#
+# The API key is NOT here: `apiKeyEnv` only names STRATA_API_KEY. Its value lives
+# in ~/.dsh/.credentials.yaml (`refs:` map) — the managed store the GUI desktop
+# app authenticates with, because a GUI launch inherits no shell environment.
+# packages/dsh/install.sh materialises that store from ~/.config/strata-q40/env.
+#
+# Installed as ~/.dsh/cordis.patch.yml (a symlink to this file) by
+# packages/dsh/install.sh. contextWindow / maxTokens are explicit because
+# omitting them makes DSH assume 1,000,000 / 128,000; strata serves 524288 /
+# 524280 and these values match omp's validated caps for the same model.
+- insert:
+    - id: llm-pi-ai-qwen4-local
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: qwen4-local
+        displayName: Qwen4 local (strata)
+        apiKeyEnv: STRATA_API_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:23420/v1
+        models:
+          - id: qwen4-35b-a3b-iq4_xs
+            name: Qwen4-35B-A3B (local)
+            contextWindow: 262144
+            maxTokens: 32768
+            input: [text, image]
+- id: agent-default-model
+  config:
+    provider: qwen4-local
+    model: qwen4-35b-a3b-iq4_xs

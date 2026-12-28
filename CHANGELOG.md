@@ -14,6 +14,56 @@ was reached lives here.
 
 ## 2026-12-28
 
+### packages/dsh: DeepSeek Harness standalone desktop app + local qwen4
+
+- **What.** Installed DSH (DeepSeek Harness) **v0.4.0-rc.1** as the standalone
+  desktop app (AppImage) and pointed it at the local qwen4 model
+  (NoTensorStrata strata-q40, `http://127.0.0.1:23420/v1`, model
+  `qwen4-35b-a3b-iq4_xs`). Added `packages/dsh/install.sh` (idempotent: fetch
+  AppImage → `--appimage-extract` → symlink the home patch → ensure the
+  credentials store → install the desktop entry) and `packages/dsh/
+  cordis.patch.yml` (the home patch: qwen4-local provider + default-model
+  override). `~/.dsh/cordis.patch.yml` is now a symlink to the repo copy.
+- **Why AppImage, and why extracted.** The user chose the standalone installer
+  over the npm route. FUSE *mounting* is blocked in this host's shell context
+  (`/usr/bin/fusermount: mount failed: Operation not permitted` on bare metal,
+  `/dev/fuse` present), so the raw `.AppImage` will not launch; the
+  `--appimage-extract` path (no FUSE) unpacks it to
+  `~/.local/opt/dsh/squashfs-root/` and the app runs from the extracted
+  `AppRun` (Electron, `--no-sandbox --ozone-platform=wayland`). The npm route
+  (`@deepseek-ai/dsh`, needs `--allow-scripts` for node-pty/koffi/protobufjs)
+  stays a documented headless alternative; both read the same `~/.dsh`.
+- **Config layout.** `~/.dsh/cordis.patch.yml` (symlink → repo) is the HOME
+  patch, applied to every profile. It inserts the `qwen4-local` provider
+  (`dsh-llm-pi-ai/provider`, `api: openai-completions`) and overrides
+  `agent-default-model` — the built-in default `deepseek-official/
+  deepseek-flash` has no `DEEPSEEK_API_KEY` here and fails every request with
+  `MISSING_CREDENTIAL`. The key is **not** in the patch: `apiKeyEnv` names
+  `STRATA_API_KEY`, whose value lives in `~/.dsh/.credentials.yaml`
+  (`version: 1`, `refs:` map, mode 600) — the managed store the GUI app uses,
+  since a GUI launch inherits no shell env. `version: 1` is mandatory (the
+  parser rejects a non-empty doc without it: "pre-release flat layout"). The
+  app appends `records:` (browser-session/device grants) at runtime; the
+  install script preserves them. `contextWindow: 262144` / `maxTokens: 32768`
+  are explicit because omitting them makes DSH assume 1,000,000 / 128,000.
+- **Verified.** (1) Config composes: `dsh --profile headless --dump-config`
+  shows `llm-pi-ai-qwen4-local` and `agent-default-model` → qwen4. (2) Headless
+  e2e: `set -a; . ~/.config/strata-q40/env; set +a; dsh --profile headless
+  --json "Reply with exactly: OK"` → the model reasoned, then answered "OK"
+  (`turn_end: completed`, exit 0). (3) The desktop app launches and stays up
+  (48 s+ watch; the only log noise is `vaInitialize failed` and "APPIMAGE env
+  is not defined"); its UI model selector reads **"Qwen4-35B-A3B (local)"**.
+  (4) Live UI send: typed "Reply with exactly: OK" into the desktop composer →
+  qwen4 answered "OK" (Completed in 9 s, 48 tok/s, 9.7K tok) — this exercised
+  the credential-**store** path the headless test does not. strata wire
+  behaviour confirmed by curl: accepts both `max_tokens` and
+  `max_completion_tokens`, streams with `stream_options.include_usage`, reasons
+  by default (`reasoning_content`), and `chat_template_kwargs.
+  enable_thinking:false` disables thinking — so no `compat.maxTokensField` fix
+  is needed.
+- **Note.** A running instance is adopted as the `dsh-desktop` service so it
+  survives the session; close it and relaunch from the app menu any time.
+
 ### packages/lazygit: 0.69.0 branch-log migration and whole-graph branches
 
 - **What.** lazygit is on linuxbrew 0.69.0 (released 2026-12-25; the previous
