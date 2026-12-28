@@ -12,6 +12,62 @@ was reached lives here.
 
 ---
 
+## 2026-12-28
+
+### packages/lazygit: 0.69.0 branch-log migration and whole-graph branches
+
+- **What.** lazygit is on linuxbrew 0.69.0 (released 2026-12-25; the previous
+  repo entry recorded 0.68.0). Migrated `packages/lazygit/config.yml` to the
+  0.69 config schema:
+  - `git.branchLogCmd` -> `git.branchLogs` and `git.allBranchesLogCmds` ->
+    `git.allBranchesLogs`. Both are now arrays of `BranchLogConfig` objects
+    (`name`, `customLogCommand`, `wrapLines`, `firstParent`). The existing
+    `branch-log.sh` call (dims commits not merged into the selected branch)
+    and the two `git log --graph --all` status-panel commands are preserved as
+    `customLogCommand` entries, each with `wrapLines: false` because all three
+    emit `--graph` output that word-wrapping would break. The two
+    `allBranchesLogs` entries are named ("All branches", "All branches +
+    reflog") so the cycled main-view title stays identifiable.
+  - `git.log.wholeGraphBranches: all` added. 0.69 narrowed the whole-graph
+    default to the local branch + its upstream; `all` restores the documented
+    whole-repo graph (local+remote branches, tags, refs/stash) that
+    `showWholeGraph: true` meant pre-0.69.
+  - `keybinding.universal.appendNewline: '<enter>'` removed. It is absent from
+    both the 0.68 and 0.69 schemas — a dead key silently ignored all along —
+    so `<enter>` keeps lazygit's default binding.
+- **Behaviour change (new 0.69 default).** 0.69 splits the files panel into
+  staged and unstaged sections (`gui.separateStagedAndUnstagedFiles`, default
+  on). This config does not set the key, so it inherits the new default; set
+  it to `false` to restore the old single list.
+- **Verified.** YAML parses (js-yaml); the whole file validates against the
+  0.69.0 `schema/config.json` with zero unknown keys (the only stale keys
+  before the migration were `git.allBranchesLogCmds`, `git.branchLogCmd`, and
+  `keybinding.universal.appendNewline`). The status-panel cycling actions
+  (`allBranchesLogGraph`/`allBranchesLogGraphReverse`) are unchanged
+  0.68->0.69, so the existing default-key cycling still works.
+
+### packages/sh: fzf 0.77.0 verification and hl-bg match highlight
+
+- **What.** fzf is on linuxbrew 0.77.0. `packages/sh/fzf.zsh` was verified
+  against it — `packages/fzf/check-fzf.sh` passes and the documented 0.75.0
+  floor is unchanged and satisfied. Adopted the one 0.77 colour feature that
+  helps scanning: the `hl-bg` family (`hl-bg`, `hl-bg+`, `selected-hl-bg`)
+  puts a dark-amber background behind matched substrings on top of the
+  existing bold-yellow foreground. The colours are appended to `FZF_COLORS`
+  behind a runtime feature test (`fzf --color=hl-bg:... --filter`), because
+  older fzf rejects an unknown colour name outright (rc=2): on 0.75/0.76 the
+  test fails and the append is skipped, so the hard floor stays 0.75. The hex
+  values are tunable.
+- **Reviewed, not adopted.** 0.76/0.77's `toggle-zoom` and `--spinner` (this
+  config uses `--layout=reverse` with no `--height`/`--popup`, so zoom is a
+  no-op and the default spinner is fine), `--preview2` (a second preview
+  command — no use case yet), `restore-excluded` (nothing excludes items),
+  `FZF_FOOTER_LABEL`, and `wait` grouping (no reload-sync here). Recorded in
+  the fzf.zsh header.
+- **Verified.** check-fzf.sh exits 0 ("fzf 0.77.0 accepts every option this
+  repo's config uses"); the documented floor extracts as 0.75.0; sourcing the
+  file under zsh on 0.77 confirms hl-bg lands in FZF_COLORS/FZF_DEFAULT_OPTS.
+
 ## 2026-12-21
 
 ### packages/lazygit: highlight unmerged commits in branch log

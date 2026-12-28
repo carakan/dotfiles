@@ -104,13 +104,23 @@ git:
     order: topo-order
     showGraph: always
     showWholeGraph: true
-  # `a` cycles these in the status view. The default `--all` graph includes
-  # the current refs/stash tip; the second command adds --reflog so older
-  # stash@{N} entries appear (at the cost of full reflog history). The Stash
-  # panel remains the authoritative full stash list.
-  allBranchesLogCmds:
-    - git log --graph --all --color=always --abbrev-commit --decorate --date=relative --pretty=medium
-    - git log --graph --all --reflog --color=always --abbrev-commit --decorate --date=relative --pretty=medium
+    # 0.69 narrowed the whole-graph default to the local branch + its upstream.
+    # `all` keeps the documented whole-repo graph (local+remote branches, tags,
+    # refs/stash) that `showWholeGraph: true` meant pre-0.69.
+    wholeGraphBranches: all
+  # 0.69 renamed allBranchesLogCmds -> allBranchesLogs; each entry is
+  # {name, customLogCommand, wrapLines}. Status-panel cycling
+  # (allBranchesLogGraph / Reverse) is unchanged. wrapLines:false keeps the
+  # --graph output intact. The default `--all` graph includes the current
+  # refs/stash tip; the second adds --reflog so older stash@{N} entries appear
+  # (at the cost of full reflog history). The Stash panel is authoritative.
+  allBranchesLogs:
+    - name: All branches
+      customLogCommand: git log --graph --all --color=always --abbrev-commit --decorate --date=relative --pretty=medium
+      wrapLines: false
+    - name: All branches + reflog
+      customLogCommand: git log --graph --all --reflog --color=always --abbrev-commit --decorate --date=relative --pretty=medium
+      wrapLines: false
   diffContextSize: 3
   # 0.68: skipHookPrefix (string) became skipHookPrefixes (array). Any
   # matching prefix skips pre-commit hooks; the first entry backs `w`
@@ -137,9 +147,15 @@ git:
     - name: delta sbs
       colorArg: always
       command: delta --features=lazygit-carakan --{{colorScheme}} --paging=never {{if gt .width 140}}--side-by-side{{end}} --hyperlinks --hyperlinks-file-link-format="lazygit-edit://{path}:{line}"
-  # branch-log.sh runs the full-repo graph log and highlights commits not
-  # merged into the current HEAD (subject white -> bold yellow).
-  branchLogCmd: "/Users/carakan/.dotfiles/packages/lazygit/branch-log.sh {{branchName}}"
+  # 0.69 renamed branchLogCmd -> branchLogs (same {name, customLogCommand,
+  # wrapLines} shape; several can be cycled with | and \). branch-log.sh takes
+  # the selected branch as $1 and dims commits not merged into it; wrapLines:
+  # false keeps its --graph output intact. (0.69 also ships a built-in branch
+  # log on lazygit's own graph — drop customLogCommand to use that instead.)
+  branchLogs:
+    - name: Branch log
+      customLogCommand: "$HOME/.dotfiles/packages/lazygit/branch-log.sh {{branchName}}"
+      wrapLines: false
 # 0.68: `update.days: 0` turns off lazygit's own update checker. lazygit is
 # installed and upgraded through Homebrew (`brew upgrade lazygit`); a manual
 # check stays available on `u` in the status panel.
@@ -167,7 +183,6 @@ keybinding:
     # mid-merge. Hard quit remains on the default <c-c>.
     return: ['q', '<esc>']
     submitEditorText: '<c-c>'
-    appendNewline: '<enter>'
     # 0.68 line-blame history: jump back/forward between origins reached with
     # <enter> (showOriginOfLine, below) in the diff view, and popup the full
     # commit message over the diff.

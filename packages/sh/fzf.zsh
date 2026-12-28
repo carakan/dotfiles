@@ -65,13 +65,33 @@ footer:dim:#6e7681,\
 nth:italic,\
 nomatch:dim:strip"
 
-# Modern fzf full style. Requires fzf >= 0.75.0 (Homebrew: 0.75.0). What this
-# file actually uses, by the release that introduced it: raw mode +
+# fzf 0.77 adds the hl-bg family - a background color for the matched
+# substring, layered on the bold-yellow foreground set above so hits stay
+# readable. Older fzf rejects an unknown color name outright (rc=2), so this
+# is feature-tested rather than assumed: on 0.77+ the append applies and
+# matched text gets a dark-amber background that makes scanning results
+# easier; on older builds the test fails and FZF_COLORS keeps its current
+# value, leaving the hard floor at 0.75. The hex values are tunable.
+if printf 'x\n' | fzf --color='hl-bg:#3d3112,hl-bg+:#4a3b16,selected-hl-bg:#4a3b16' --filter=x >/dev/null 2>&1; then
+  export FZF_COLORS="$FZF_COLORS,hl-bg:#3d3112,hl-bg+:#4a3b16,selected-hl-bg:#4a3b16"
+fi
+
+# Modern fzf full style. Requires fzf >= 0.75.0 (the hard floor); verified
+# against the installed 0.77.0 (linuxbrew, 2026-12-26) - check-fzf.sh passes.
+# What this file actually uses, by the release that introduced it: raw mode +
 # toggle-raw + nomatch strip (0.66), word wrap + --filepath-word (0.68),
 # --gap/--gap-line (0.70), walker follow (0.71), inline footer border (0.72),
-# next preview position (0.73), the result-final event (0.74.0), and the
-# info-command actions (0.75.0) - the last one is what sets the floor. All
+# next preview position (0.73), the result-final event (0.74.0), the
+# info-command actions (0.75.0) - what sets the hard floor - and the hl-bg
+# color family (0.77, feature-tested and appended to FZF_COLORS above). All
 # flags are literal; only vars expand.
+#
+# 0.76/0.77 additions reviewed and NOT adopted: toggle-zoom and --spinner
+# (this config uses --layout=reverse with no --height/--popup, so zoom is a
+# no-op and the default spinner is fine), --preview2 (a second preview command
+# - no use case here yet), restore-excluded (nothing excludes items), and
+# FZF_FOOTER_LABEL / wait grouping (no reload-sync in this config). The one
+# 0.77 feature taken is hl-bg, behind the feature test above.
 #
 # Deliberately NOT used: --id-nth, every(N)/FZF_IDLE_TIME, and the 0.74
 # non-modal floating pane (--popup). The floating pane is excluded on purpose
