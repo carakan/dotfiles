@@ -12,6 +12,31 @@ was reached lives here.
 
 ---
 
+## 2026-12-28
+
+### packages/yabai: fork upgrade 7.11.1 → 7.14.0
+
+- **What.** Upgraded Christian-SC26/yabai to v7.14.0 (2026-12-23): scroll
+  layout column controls (mouse scroll, multi-window columns, per-column
+  widths, `zoom-peek`) and optional `space_animation` slide/fade; the
+  scripting-addition payload moved to **2.1.51**.
+- **Installed.** Verified `yabai-v7.14.0.tar.gz` sha256
+  `68aee1c927b40e2ec92c0e1b22d00bc9ae5816000afe43ecd155f27d55b6478f` and
+  inner binary sha256
+  `d15ac7c7f596ae36ce1432e286934f1dd34e7db18dffc5925ba6c178a5ecf9d6`
+  (matches GitHub bare-asset digest). Backed up old binary to
+  `~/.local/state/yabai/yabai-v7.11.1.bak`, installed new binary. Updated
+  `/etc/sudoers.d/yabai` digest (mode 640, `visudo -cf` parsed OK), bumped
+  `Yabai.app` Info.plist and agent plist comment to 7.14.0, replaced agent
+  symlink and re-bootstrapped `com.asmvik.yabai`.
+- **Verified.** `yabai --version` → `yabai-v7.14.0`; daemon running new
+  binary; `/Library/ScriptingAdditions/yabai.osax` version **2.1.51**; Dock
+  holds `/tmp/yabai-sa_carakan.socket`; live `window_focused` signal fired on
+  a managed window (then removed by index); `yabai -m query --windows/spaces`
+  work; `yabai.out.log` shows configuration loaded.
+- **Notes.** New 7.14 options are available but not enabled (layout remains
+  `bsp`, animations off). No config changes made.
+
 ## 2026-12-21
 
 ### packages/omp: disable advisor runtime

@@ -4,8 +4,8 @@
   com.asmvik.yabai.plist — starts the yabai daemon at login.
 
   yabai is Christian-SC26/yabai (a fork of asmvik/yabai); the binary is the
-  v7.3.7 release asset, sha256
-  b8f59d2c06b08ce46cfbcd88c4780830f0c333e415ba22c621bfdc0c06e9c321.
+  v7.14.0 release asset, sha256
+  d15ac7c7f596ae36ce1432e286934f1dd34e7db18dffc5925ba6c178a5ecf9d6.
   Nothing in Homebrew owns it (brew's yabai tap only has 7.1.25), so this
   agent is the only thing that makes the window manager come up — losing it
   means starting yabai by hand after every login.

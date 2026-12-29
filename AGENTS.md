@@ -127,10 +127,10 @@ looks arbitrary, the changelog has the incident behind it.
 ## 4. yabai / skhd
 
 - **Manual install, checksummed**, at `/usr/local/bin/yabai`; brew must not
-  own it. Installed: **v7.11.1**, sha256
-  `17f1bee9b64873d63de55af84e8cd0a163091fbc1aca7c9fe933d1e9734dc984`,
-  scripting-addition payload **2.1.41** (unchanged from 7.11.0; 7.11.1 adds
-  macOS 27.3 all-apps Accessibility check + managed-window registration fix).
+  own it. Installed: **v7.14.0**, sha256
+  `d15ac7c7f596ae36ce1432e286934f1dd34e7db18dffc5925ba6c178a5ecf9d6`,
+  scripting-addition payload **2.1.51** (7.14.0 adds scroll-layout column
+  controls and optional `space_animation` slide/fade with the SA).
 - **Upgrade procedure** (root step included, order matters):
   1. download the release tarball + `.sha256`, verify it, and cross-check the
      inner binary against the digest GitHub reports for the bare `yabai` asset;
