@@ -12,6 +12,33 @@ was reached lives here.
 
 ---
 
+## 2026-12-30
+
+### Homebrew: reinstall/update atuin, eza, git-delta, nvtop, tmux
+
+- **What.** Ran `brew reinstall atuin eza git-delta nvtop tmux` on Intel
+  macOS. Because no bottles exist for this platform, all five build from
+  source. atuin 18.30.0 reinstalled; nvtop 4.0.0 → 4.1.0 and tmux 3.8a →
+  3.8b rebuilt via normal `brew reinstall`. eza 0.23.5 → 0.23.5_1 required
+  `libgit2` 2.0.0 and a `pandoc` build dep whose cabal fetch hit an
+  unreachable Hackage mirror (`objects-us-east-1.dream.io:80`), so it was
+  built with `brew install --ignore-dependencies` using the installed
+  toolchain and the official pandoc 3.15 binary (temporary, removed after).
+  git-delta 0.25.0 → 0.25.0_1 was rebuilt against keg-only `libgit2@1.9`
+  1.9.8 (with `llhttp` 9.5.0). Installed `libgit2@1.9` 1.9.8 and upgraded
+  `libgit2` 1.9.7_2 → 2.0.0; old kegs remain in Cellar (no cleanup).
+- **Compat detail.** Homebrew's prebuilt `rust` 1.100.1 cargo links
+  `/usr/local/opt/libgit2/lib/libgit2.1.9.dylib`; upgrading libgit2 2.0
+  removed it. Added a temporary compatibility symlink in the 2.0 keg to
+  `libgit2@1.9`'s dylib, tracked by `packages/brew/check-libgit2-compat.sh`
+  and documented in `docs/brew-intel-symlink-workaround.md`.
+- **Verified.** `brew list --versions`: atuin 18.30.0, eza 0.23.5_1
+  (linked to `/usr/local/opt/libgit2/lib/libgit2.2.0.dylib`), git-delta
+  0.25.0_1 (linked to `/usr/local/opt/libgit2@1.9/lib/libgit2.1.9.dylib`),
+  nvtop 4.1.0, tmux 3.8b; `brew missing` empty; `atuin --version`,
+  `eza --version`, `delta --version`, `nvtop --version`, `tmux -V`, and
+  `cargo --version` all run.
+
 ## 2026-12-28
 
 ### packages/yabai: fork upgrade 7.11.1 → 7.14.0

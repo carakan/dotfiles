@@ -1464,3 +1464,27 @@ Both stables moved; neither needed a build.
   --version` → v26.15.0, `npm --version` → 11.21.3; asdf shim still resolves
   `v22.23.0`; `/usr/local/opt/llvm/bin/llvm-config --version` → 23.1.4 and
   `clang --version` → Homebrew clang 23.1.4.
+
+## Session 2026-12-30: libgit2 2.0 and the cargo 1.9 compat symlink
+
+Rebuilding eza 0.23.5_1 required `libgit2` 2.0.0 while `git-delta` requires
+the keg-only `libgit2@1.9` 1.9.8. Upgrading `libgit2` to 2.0.0 removed
+`/usr/local/opt/libgit2/lib/libgit2.1.9.dylib`, which Homebrew's prebuilt
+`rust` 1.100.1 links cargo against — `cargo --version` then died with
+"Library not loaded". The fix is a symlink from the active 2.0 keg's lib
+dir to the 1.9 ABI:
+
+```bash
+packages/brew/check-libgit2-compat.sh
+# /usr/local/opt/libgit2/lib/libgit2.1.9.dylib
+#   -> /usr/local/opt/libgit2@1.9/lib/libgit2.1.9.dylib
+```
+
+The script derives both prefixes from `brew --prefix`, is idempotent, and
+is a no-op when the formulae or expected dylibs are absent. Verify with
+`cargo --version`, `delta --version`, and `eza --version`; all three run
+with the symlink in place.
+
+Also note `llhttp` moved 9.4.4 → 9.5.0; the old `libgit2` 1.9.7_2 keg and
+old `llhttp` kegs stay in Cellar (never run `brew cleanup`). The active
+`/usr/local/opt/llhttp` points at 9.5.0.
